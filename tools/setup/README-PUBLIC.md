@@ -1,6 +1,6 @@
 # Archive Code — OpenCode modificado + mod WARP
 
-Distribuição open-source do **Archive Code**: um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com rebrand, runtime próprio, MCPs embutidos, computer-use com visão em tempo real, ditado por voz offline e **mod WARP** (`WarpRotate` v2 + `Auto WARP`).
+**Archive Code** é um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com visual e nome próprios, runtime próprio e alguns extras: mod WARP, MCPs embutidos, computer-use com visão da tela, ditado por voz offline, biblioteca de jailbreaks e uma barra de ações nova no chat.
 
 Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (MIT, ver `LICENSE`); o restante é o mod descrito abaixo.
 
@@ -35,26 +35,23 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 
 ## O que vem no build
 
-- **Archive Code** (Electron `ArchiveCode.exe` + motor `opencode-cli.exe` próprio na porta `3088`, perfil `%APPDATA%\ai.archive.desktop`, config `%USERPROFILE%\.config\archive`). Não depende do OpenCode instalado na máquina.
-- **Barra única no compositor**: chip WARP, `WarpRotate`, `Internet normal`, `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de microfone. A barra é `flex-wrap: nowrap` e ajusta a densidade pela largura real do compositor (`ResizeObserver` + atributo `data-density`), então nenhum botão — incluindo `✦ Melhorar` e `Jailbreak` — desce para uma segunda linha quando o compositor estreita ou um label temporário cresce (`Trocando…`, `Criando…`, `Melhorando…`, chip `WARP · reconectando`).
-- **103 skills** em `runtime\defaults\skills` (design & motion, Thox UI, CRACKER SKW 2.3.0, `computer-use`, `jailbreak-creator-v12`, engenharia reversa, kernel, etc.), sincronizadas para o perfil e para `.opencode\skills` de cada projeto. O `AGENTS.md` manda listar as skills e carregar as que servem ao pedido em todo e qualquer prompt, não só em tarefa grande.
-- **Agente `master` como único primário**: `runtime\defaults\agents` traz `master.md` (spec do agente) e `analisador.md` (subagente); `paths.cjs` grava no `opencode.json` do perfil `default_agent: "master"` e `agents.build.disabled: true` / `agents.plan.disabled: true`. `build` e `plan` somem da interface e da API `/api/agent`; ficam visíveis `master` (primário) e os subagentes `general`, `explore` e `analisador`.
-- **MCP nativo `archive-skills`** (33 ferramentas): skills, perfis, memória do projeto, `re_scan_pattern` e computer-use.
+- **Archive Code**: Electron `ArchiveCode.exe` + motor `opencode-cli.exe` próprio na porta `3088`, perfil `%APPDATA%\ai.archive.desktop`, config `%USERPROFILE%\.config\archive`. Não depende do OpenCode instalado na máquina.
+- **Barra de ações no chat**: chip WARP, `WarpRotate`, `Internet normal`, `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de ditado por voz.
+- **103 skills** em `runtime\defaults\skills` (design & motion, Thox UI, CRACKER SKW 2.3.0, `computer-use`, `jailbreak-creator-v12`, engenharia reversa, kernel, etc.), já sincronizadas para o perfil e para os projetos abertos.
+- **Agente `master` como primário**: `runtime\defaults\agents` traz `master.md` (agente principal) e `analisador.md` (subagente). `build` e `plan` ficam desativados; também ficam disponíveis `general` e `explore`.
+- **MCP `archive-skills`**: 33 ferramentas de skills, perfis, memória do projeto, `re_scan_pattern` e computer-use.
 - **MCP `SKW-CRACKER-V2`**: pacote CRACKER SKW 2.3.0 embutido.
-- **Computer-use com visão em tempo real**: `screen_stream_start` sobe um stream contínuo da tela em processo PowerShell persistente (GDI → JPEG 15 fps → servidor MJPEG em `127.0.0.1`), e `screen_look` devolve o último frame em milissegundos — sem spawn de processo nem PNG por ação. `screen_burst`/`screen_watch` pegam vários frames; `screen_capture` e `screen_ocr` continuam disponíveis.
-- **Entrada humanizada**: `human: true` em `mouse_move`, `mouse_click`, `mouse_drag`, `mouse_scroll`, `keyboard_type` e `keyboard_key` aplica curva de Bézier, ease-in-out, micro-jitter, duração/intervalo irregulares e ritmo de digitação variável.
-- **Ditado por voz 100% offline**: whisper.cpp `b5907` + modelo `ggml-small-q5_1.bin` em `runtime\whisper`; captura pelo Web Audio a 16 kHz (`ScriptProcessor` 2048, cauda de 320 ms ao parar), normalização de pico (~0.92, ganho máx. 8x) e transcrição local rápida (`-t 8 -bs 1 -bo 1`) via IPC `archive:speech-transcribe`. Se o operador clicar em Enviar durante a gravação/transcrição, o ditado termina, insere o texto e envia o prompt. O áudio não sai da máquina.
-- **Biblioteca de jailbreaks**: modal no app lê `jailbreaks\` do projeto aberto, permite colar/salvar `.txt`, ativar (bloco no `AGENTS.md` do perfil) e desativar. O build acompanha apenas `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` em `runtime\defaults\jailbreaks`.
-- **Updater desativado**: nenhuma checagem de atualização, nenhum instalador baixado.
+- **Computer-use com visão da tela**: mouse, teclado, janelas, OCR e UI Automation, com stream da tela em tempo real e modo `human: true` (movimento e digitação com ritmo natural).
+- **Ditado por voz 100% offline**: whisper.cpp + modelo `ggml-small-q5_1.bin` em `runtime\whisper`. O áudio é capturado pelo microfone, transcrito na própria máquina e inserido no prompt — nada sai do PC. Se mandar a mensagem durante a gravação, o ditado termina, insere o texto e envia junto.
+- **Biblioteca de jailbreaks**: modal no app lê `jailbreaks\` do projeto aberto, permite colar/salvar `.txt`, ativar (grava no `AGENTS.md` do perfil) e desativar. O build acompanha apenas `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` em `runtime\defaults\jailbreaks`.
+- **Sem updater**: nenhuma checagem de atualização, nenhum instalador baixado.
 
 ## Mod WARP (WarpRotate v2 + Auto WARP)
 
 O mod opera o cliente oficial Cloudflare WARP (`warp-cli.exe`) por trás de dois controles na barra:
 
-- **WarpRotate** (`runtime\warp.cjs`): troca o IP público de saída com estratégias em sequência — `disconnect`/`connect`, `tunnel rotate-keys` e `tunnel endpoint set` em endpoints MASQUE alternativos. A cada tentativa mede o IP real em `https://www.cloudflare.com/cdn-cgi/trace`, descarta IP repetido ou já queimado (`warp-burned.json` no perfil, com janela de expiração) e entrega o primeiro IP novo. A sonda do gateway do OpenCode com a credencial OAuth local (`POST https://opencode.ai/inference/openai/v1/chat/completions`, `max_tokens: 1`) roda só como diagnóstico e **nunca bloqueia a troca**. Sempre restaura `tunnel endpoint reset` e reconecta no fim, inclusive no erro. No sucesso o `WarpRotate` mostra apenas `IP novo verificado`; em falha, `Não foi possível trocar o IP do WARP.` Sem mensagens de conta, limite ou reset.
-- **Auto WARP** (toggle persistido em `%USERPROFILE%\.config\archive\archive-auto-warp.json`): quando a mensagem de limite grátis aparece no chat, fecha o diálogo de upsell, chama o WarpRotate e, quando o IP muda de verdade (`Reason === 'ok'` + `Address` + `Changed`), envia automaticamente a continuação ("Continue de onde você parou...").
-
-Resultados possíveis da sonda (diagnóstico): `ok`, `rate-limit` (qualquer HTTP 429, inclusive `FreeUsageLimitError`), `auth` (401/403), `no-credential`, `network` ou `error`. Não existe parada por "limite de conta" nem contagem de reset: o contrato é por IP — rotaciona e continua.
+- **WarpRotate** (`runtime\warp.cjs`): troca o IP público de saída com estratégias em sequência — `disconnect`/`connect`, `tunnel rotate-keys` e `tunnel endpoint set` em endpoints MASQUE alternativos. A cada tentativa mede o IP real em `https://www.cloudflare.com/cdn-cgi/trace`, descarta IP repetido ou já queimado (`warp-burned.json` no perfil, com janela de expiração) e entrega o primeiro IP novo. No sucesso mostra `IP novo verificado`; em falha, `Não foi possível trocar o IP do WARP.`
+- **Auto WARP** (toggle persistido em `%USERPROFILE%\.config\archive\archive-auto-warp.json`): quando a mensagem de limite grátis aparece no chat, fecha o diálogo de upsell, chama o WarpRotate e, quando o IP muda de verdade, envia sozinho a continuação ("Continue de onde você parou...").
 
 Arquivos: `runtime\warp.cjs` (controller), `runtime\network.cjs` (configura o controller com o perfil real), `overlay\renderer\archive-custom.js` (chip, botões e ciclo do Auto WARP), `overlay\main\archive-custom.js` + `overlay\preload\index.cjs` (IPC `archive:warp`, `archive:rotate`, `archive:system`, `archive:auto-warp-get`, `archive:auto-warp-set`).
 
