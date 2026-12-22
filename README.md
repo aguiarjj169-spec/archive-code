@@ -36,7 +36,7 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 ## O que vem no build
 
 - **Archive Code**: Electron `ArchiveCode.exe` + motor `opencode-cli.exe` próprio na porta `3088`, perfil `%APPDATA%\ai.archive.desktop`, config `%USERPROFILE%\.config\archive`. Não depende do OpenCode instalado na máquina.
-- **Barra de ações no chat**: `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de ditado por voz.
+- **Barra de ações no chat**: `WarpRotate`, `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de ditado por voz.
 - **103 skills** em `runtime\defaults\skills` (design & motion, Thox UI, CRACKER SKW 2.3.0, `computer-use`, `jailbreak-creator-v12`, engenharia reversa, kernel, etc.), já sincronizadas para o perfil e para os projetos abertos.
 - **Agente `master` como primário**: `runtime\defaults\agents` traz `master.md` (agente principal) e `analisador.md` (subagente). `build` e `plan` ficam desativados; também ficam disponíveis `general` e `explore`.
 - **MCP `archive-skills`**: 33 ferramentas de skills, perfis, memória do projeto, `re_scan_pattern` e computer-use.
@@ -48,7 +48,7 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 
 ## Auto WARP
 
-O Cloudflare WARP continua sendo o WARP normal da máquina. O botão **Auto WARP** na barra do chat serve para o Archive Code retomar o trabalho sozinho quando aparece a mensagem de limite grátis:
+O Cloudflare WARP continua sendo o WARP normal da máquina. O botão **WarpRotate**, ao lado do Auto WARP na barra do chat, troca o IP do WARP na hora e mostra o resultado no aviso (IP anterior → IP novo quando a troca dá certo). O botão **Auto WARP** serve para o Archive Code retomar o trabalho sozinho quando aparece a mensagem de limite grátis:
 
 1. Ligue o **Auto WARP** e mande o prompt normalmente.
 2. Quando o limite grátis aparecer no chat, o app fecha o aviso de upsell, troca o IP do WARP e envia a continuação "Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir."

@@ -2,7 +2,7 @@
   const api = window.archive;
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
-  let settings, original, toastTimer;
+  let settings, original, toastTimer, rotating = false;
 
   function toast(message, duration = 7000) {
     document.getElementById('archive-toast')?.remove();
@@ -300,6 +300,23 @@
         : 'Prompt melhorado por IA. Revise antes de enviar.');
     } catch (error) { toast(error.message || String(error)); }
     finally { button.disabled = false; button.textContent = '✦ Melhorar'; }
+  }
+
+  async function rotateWarp() {
+    if (rotating) return;
+    rotating = true;
+    document.querySelectorAll('.archive-rotate').forEach(button => { button.disabled = true; button.textContent = 'Trocando…'; });
+    try {
+      const state = await api.rotate();
+      const ok = state?.Reason === 'ok';
+      const moved = ok && state.Address ? ' (' + (state.PreviousAddress ? state.PreviousAddress + ' → ' : '') + state.Address + ')' : '';
+      toast(ok ? 'IP novo verificado' + moved : 'Não foi possível trocar o IP do WARP.' + (state?.Message ? ' ' + state.Message : ''), ok ? 6000 : 12000);
+    }
+    catch (error) { toast('WarpRotate: ' + (error?.message || String(error)), 12000); }
+    finally {
+      rotating = false;
+      document.querySelectorAll('.archive-rotate').forEach(button => { button.disabled = false; button.textContent = 'WarpRotate'; });
+    }
   }
 
   // O roteador do app usa abas em memoria e um link interno real: history.pushState muda a URL
@@ -861,6 +878,7 @@
   }
 
   function wire(bar) {
+    bar.querySelectorAll('.archive-rotate').forEach(b => { b.onclick = rotateWarp; });
     bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
@@ -901,6 +919,7 @@
       bar.innerHTML = `
         <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
         <span class="archive-tools-sep" aria-hidden="true"></span>
+        <button type="button" class="archive-rotate" title="Troca o IP do Cloudflare WARP agora (reconecta, testa o IP novo e mostra o resultado)">WarpRotate</button>
         <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto WARP: quando a mensagem de limite grátis aparecer no chat, troca o IP do WARP e envia a continuação, insistindo até conseguir">Auto WARP</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
