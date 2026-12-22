@@ -118,9 +118,15 @@ const speechRun = fs.existsSync(jfkWav)
 let speechResult = {};
 try { speechResult = JSON.parse((speechRun.stdout || '').trim()); } catch {}
 const speechWav = speech.buildWav(Buffer.alloc(320));
-const normalizedPeak = speech.peakOf(speech.normalizePcm16(Buffer.from(new Int16Array([5000, -5000, 1000, -100]).buffer)));
-const cappedPeak = speech.peakOf(speech.normalizePcm16(Buffer.from(new Int16Array([100, -100]).buffer)));
-const silentPeak = speech.peakOf(speech.normalizePcm16(Buffer.alloc(16)));
+const quietPcm = Buffer.from(new Int16Array(1600).fill(300).buffer);
+const loudPcm = Buffer.from(new Int16Array(1600).fill(8000).buffer);
+const quietPeak = speech.peakOf(speech.normalizePcm16(quietPcm));
+const loudPeak = speech.peakOf(speech.normalizePcm16(loudPcm));
+const silentPeak = speech.peakOf(speech.normalizePcm16(Buffer.alloc(320)));
+const trimmedSamples = new Int16Array(85 * 320);
+for (let i = 40 * 320; i < 50 * 320; i++) trimmedSamples[i] = i % 2 ? 8000 : -8000;
+const trimmed = speech.trimSilence(Buffer.from(trimmedSamples.buffer), 16000);
+const speechArgs = speech.whisperArgs({ model: 'm', threads: 8, language: 'pt' }, 'x.wav', 'out', {}).args;
 const speechSource = fs.readFileSync(path.join(runtime, 'speech.cjs'), 'utf8');
 
 // Migracao de AGENTS v2 (ARCHIVE-BOOT:2) com bloco de jailbreak ativo -> v3 ARCHIVE preservando o bloco.
@@ -177,15 +183,19 @@ const checks = {
     && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('MouseMoveHuman') && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('bool human'),
   screenStreamHelper: fs.existsSync(path.join(runtime, 'screen-stream.ps1')) && fs.existsSync(path.join(runtime, 'screen-stream.cjs')) && ['start', 'stop', 'status', 'frame', 'burst', 'watch', 'streamSample'].every(n => typeof require(path.join(runtime, 'screen-stream.cjs'))[n] === 'function'),
   speechHelper: fs.existsSync(path.join(runtime, 'speech.cjs')) && typeof speech.transcribePcm === 'function' && typeof speech.transcribeWavFile === 'function' && fs.existsSync(path.join(runtime, 'whisper', 'whisper-cli.exe')) && fs.existsSync(path.join(runtime, 'whisper', 'whisper.dll')) && fs.existsSync(path.join(runtime, 'whisper', 'ggml.dll')),
-  speechStatus: speechInfo.engine === 'whisper.cpp' && speechInfo.binaryExists === true && speechInfo.modelExists === true && speechInfo.available === true && speechInfo.local === true,
+  speechStatus: speechInfo.engine === 'whisper.cpp' && speechInfo.binaryExists === true && speechInfo.modelExists === true && speechInfo.available === true && speechInfo.local === true && speechInfo.defaultModel === 'ggml-large-v3-turbo-q5_0.bin' && speechInfo.beamSize === 5 && speechInfo.bestOf === 5,
   speechAudio: speechWav.length === 364 && speechWav.toString('ascii', 0, 4) === 'RIFF' && speechWav.readUInt32LE(24) === 16000 && speechWav.readUInt16LE(22) === 1
     && speech.resamplePcm16(new Int16Array(480), 48000, 16000).length === 320
     && speech.resamplePcm16(new Int16Array(160), 16000, 16000).length === 320
     && speech.peakOf(new Int16Array([0, 16384, -8192])) === 0.5
-    && normalizedPeak > 0.9 && normalizedPeak <= 0.93 && Math.abs(cappedPeak - 800 / 32768) < 1e-9 && silentPeak === 0
+    && quietPeak > 0.09 && quietPeak <= 0.105 && Math.abs(loudPeak - 8000 / 32768) < 1e-9 && silentPeak === 0
+    && trimmed.silent === false && trimmed.speechMs === 200 && trimmed.trimmedMs === 520 && trimmed.pcm.length === 26 * 320 * 2
+    && speech.trimSilence(Buffer.alloc(320 * 50), 16000).silent === true
     && speech.cleanTranscript(' [BLANK_AUDIO] oi tudo bem ') === 'oi tudo bem',
-  speechFast: speechSource.includes("'-bs', '1'") && speechSource.includes("'-bo', '1'") && speechSource.includes('normalizePcm16') && speechInfo.threads >= 4 && speechInfo.threads <= 8,
-  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp',
+  speechQuality: speechSource.includes("DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin'") && speechSource.includes('trimSilence') && speechSource.includes('normalizePcm16') && speechSource.includes("'-bs', String(BEAM_SIZE)") && speechSource.includes("'-bo', String(BEST_OF)") && speechSource.includes('--prompt') && speechSource.includes('BEAM_SIZE = 5')
+    && speechArgs.includes('-bs') && speechArgs[speechArgs.indexOf('-bs') + 1] === '5' && speechArgs[speechArgs.indexOf('-bo') + 1] === '5'
+    && speechArgs.includes('--prompt') && speechArgs.includes('-sns') && speech.promptForLanguage('pt').includes('Archive Code') && speechInfo.threads >= 4 && speechInfo.threads <= 8,
+  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === path.basename(speechInfo.model),
   skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skwSkillPathFixed: fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('runtime\\skw-cracker') && !fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('C:\\Users'),
@@ -297,7 +307,8 @@ checks.autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset 
 checks.warpRotateButton = customJs.includes('class="archive-rotate"') && customJs.includes('>WarpRotate<') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')");
 checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
 checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
-checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(2048') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
+checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(DICTATION_FRAME') && customJs.includes('DICTATION_FRAME = 4096') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
+checks.micQuality = customJs.includes('OfflineAudioContext') && customJs.includes('createBiquadFilter') && customJs.includes('echoCancellation: false') && customJs.includes('noiseSuppression: false') && customJs.includes('autoGainControl: false') && customJs.includes('cycleMicDevice') && customJs.includes('deviceId: { exact: saved }') && customJs.includes('oncontextmenu') && customJs.includes('renderPcm16') && customJs.includes('encodePcm16Base64');
 checks.micIpc = mainCustom.includes("ipcMain.handle('archive:speech-status'") && mainCustom.includes("ipcMain.handle('archive:speech-transcribe'") && mainCustom.includes('speech.cjs') && preloadIndex.includes("invoke('archive:speech-status')") && preloadIndex.includes("invoke('archive:speech-transcribe'");
 checks.buttonsRemoved = !customJs.includes('archive-instructions') && !customJs.includes('archive-appearance') && !customJs.includes('archive-update') && customJs.includes('class="archive-jailbreak-lib"');
 const jailbreakAssets = fs.existsSync(path.join(runtime, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtime, 'defaults', 'jailbreaks')).filter(n => n.endsWith('.txt')) : [];

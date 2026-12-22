@@ -599,32 +599,71 @@
   }
 
   // ---------------------------------------------------------------- Ditado por voz (microfone)
-  // Botao de microfone ao lado do Enviar: grava PCM mono pelo Web Audio (16 kHz), envia ao main
-  // (IPC archive:speech-transcribe -> whisper.cpp local) e insere o texto reconhecido no compositor.
+  // Botao de microfone ao lado do Enviar: grava o microfone na taxa nativa do dispositivo
+  // (sem forcar 16 kHz nem os filtros agressivos do navegador), passa por um high-pass de
+  // 80 Hz, reamostra para 16 kHz num OfflineAudioContext (resampler de qualidade) e envia ao
+  // main (IPC archive:speech-transcribe -> whisper.cpp local), que corta silencio, normaliza
+  // pela energia da fala e transcreve com o modelo grande + beam search + prompt em pt-BR.
   const MIC_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
   const SPIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
   const MIC_STATES = {
-    idle: { label: 'Ditar por voz', title: 'Ditar por voz: fale o prompt e o Archive Code transcreve no compositor (whisper.cpp local)', icon: MIC_ICON },
+    idle: { label: 'Ditar por voz', title: 'Ditar por voz: fale o prompt e o Archive Code transcreve no compositor (whisper.cpp local, modelo grande em pt-BR)', icon: MIC_ICON },
     starting: { label: 'Abrindo microfone', title: 'Abrindo o microfone…', icon: SPIN_ICON },
     recording: { label: 'Parar gravação e transcrever', title: 'Gravando… clique para parar e transcrever o prompt', icon: STOP_ICON },
     transcribing: { label: 'Transcrevendo áudio', title: 'Transcrevendo o áudio com o whisper.cpp local…', icon: SPIN_ICON }
   };
   const DICTATION_MAX_MS = 180000;
-  // ScriptProcessor entrega blocos de 2048 amostras (~128 ms a 16 kHz): ao parar, espera uma
+  // ScriptProcessor entrega blocos de 4096 amostras (~85 ms a 48 kHz): ao parar, espera uma
   // cauda para o ultimo bloco chegar antes de cortar tracks/contexto.
-  const DICTATION_TAIL_MS = 320;
-  const dictation = { state: 'idle', stream: null, ctx: null, source: null, proc: null, mute: null, timer: 0, chunks: [], frames: 0, sampleRate: 16000 };
+  const DICTATION_TAIL_MS = 350;
+  const DICTATION_FRAME = 4096;
+  const MIC_DEVICE_KEY = 'archive.micDeviceId';
+  const MIC_LABEL_KEY = 'archive.micLabel';
+  const dictation = { state: 'idle', stream: null, ctx: null, source: null, highpass: null, proc: null, mute: null, timer: 0, chunks: [], frames: 0, sampleRate: 48000 };
   let dictationPendingSend = false;
   const dictationLog = (...args) => console.info('[Archive][Ditado]', ...args);
 
+  function micPreference(key) {
+    try { return localStorage.getItem(key) || ''; } catch { return ''; }
+  }
+  function saveMicPreference(deviceId, label) {
+    try {
+      if (deviceId !== undefined) localStorage.setItem(MIC_DEVICE_KEY, deviceId);
+      if (label !== undefined) localStorage.setItem(MIC_LABEL_KEY, label);
+    } catch {}
+  }
+
+  // Botao direito no microfone alterna entre os microfones de entrada instalados; a escolha
+  // fica gravada no localStorage e e usada na proxima gravacao.
+  async function cycleMicDevice() {
+    if (dictation.state !== 'idle') return toast('Pare a gravação antes de trocar o microfone.', 6000);
+    try {
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audioinput');
+      if (!devices.length) return toast('Nenhum microfone de entrada encontrado.', 8000);
+      const current = micPreference(MIC_DEVICE_KEY);
+      const index = devices.findIndex(device => device.deviceId === current);
+      const next = devices[(index + 1) % devices.length];
+      const label = next.label || ('microfone ' + (devices.indexOf(next) + 1));
+      saveMicPreference(next.deviceId, label);
+      applyDictationButtons();
+      toast('Microfone: ' + label + ' (' + (devices.indexOf(next) + 1) + ' de ' + devices.length + ')', 8000);
+    } catch (error) {
+      toast('Não foi possível listar os microfones: ' + (error?.message || String(error)), 10000);
+    }
+  }
+
   function applyDictationButtons() {
     const meta = MIC_STATES[dictation.state] || MIC_STATES.idle;
+    const mic = micPreference(MIC_LABEL_KEY);
+    const title = meta.title + (dictation.state === 'idle'
+      ? (mic ? ' · Microfone: ' + mic : '') + ' · botão direito alterna o microfone'
+      : '');
     document.querySelectorAll('.archive-mic').forEach(button => {
       button.dataset.state = dictation.state;
       button.setAttribute('aria-label', meta.label);
       button.setAttribute('aria-pressed', String(dictation.state === 'recording'));
-      button.title = meta.title;
+      button.title = title;
       if (button.dataset.icon !== dictation.state) {
         button.innerHTML = meta.icon;
         button.dataset.icon = dictation.state;
@@ -640,9 +679,10 @@
   function cleanupDictationAudio() {
     clearTimeout(dictation.timer);
     dictation.timer = 0;
-    const { stream, ctx, source, proc, mute } = dictation;
-    dictation.stream = dictation.ctx = dictation.source = dictation.proc = dictation.mute = null;
+    const { stream, ctx, source, highpass, proc, mute } = dictation;
+    dictation.stream = dictation.ctx = dictation.source = dictation.highpass = dictation.proc = dictation.mute = null;
     if (proc) { try { proc.onaudioprocess = null; proc.disconnect(); } catch {} }
+    if (highpass) { try { highpass.disconnect(); } catch {} }
     if (source) { try { source.disconnect(); } catch {} }
     if (mute) { try { mute.disconnect(); } catch {} }
     if (stream) { for (const track of stream.getTracks()) { try { track.stop(); } catch {} } }
@@ -686,6 +726,60 @@
     editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: insert }));
   }
 
+  async function openMicStream() {
+    const base = { channelCount: { ideal: 1 }, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    const saved = micPreference(MIC_DEVICE_KEY);
+    if (!saved) return navigator.mediaDevices.getUserMedia({ audio: base });
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: saved } } });
+    } catch (error) {
+      if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') throw error;
+      saveMicPreference('', '');
+      toast('Microfone salvo indisponível; usando o microfone padrão do sistema.', 8000);
+      return navigator.mediaDevices.getUserMedia({ audio: base });
+    }
+  }
+
+  function floatToPcm16(samples, length) {
+    const pcm = new Int16Array(length);
+    for (let i = 0; i < length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i] || 0));
+      pcm[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
+    }
+    return pcm;
+  }
+
+  function encodePcm16Base64(pcm) {
+    const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+    let binary = '';
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    return btoa(binary);
+  }
+
+  // Reamostra a captura (taxa nativa do dispositivo) para 16 kHz num OfflineAudioContext, que
+  // faz a conversão com filtro de qualidade no próprio Chromium. Se falhar, envia na taxa
+  // nativa e o main reamostra.
+  async function renderPcm16(samples, frames, rate) {
+    if (rate === 16000) return { pcm: floatToPcm16(samples, frames), sampleRate: 16000, resampled: false };
+    try {
+      const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const target = Math.max(1, Math.ceil(frames * 16000 / rate));
+      const off = new Offline(1, target, 16000);
+      const buffer = off.createBuffer(1, frames, rate);
+      buffer.getChannelData(0).set(samples.subarray(0, frames));
+      const src = off.createBufferSource();
+      src.buffer = buffer;
+      src.connect(off.destination);
+      src.start();
+      const rendered = (await off.startRendering()).getChannelData(0);
+      return { pcm: floatToPcm16(rendered, rendered.length), sampleRate: 16000, resampled: true };
+    } catch (error) {
+      dictationLog('OfflineAudioContext falhou; enviando na taxa nativa:', error?.message || String(error));
+      return { pcm: floatToPcm16(samples, frames), sampleRate: rate, resampled: false };
+    }
+  }
+
   async function startDictation() {
     if (dictation.state !== 'idle') return;
     if (!api.speechTranscribe || !api.speechStatus) return toast('Ditado por voz indisponível neste build.');
@@ -697,21 +791,28 @@
     if (!micStatus?.available) {
       setDictationState('idle');
       const detail = micStatus && micStatus.binaryExists === false
-        ? 'binário whisper-cli.exe ausente'
-        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime\\whisper\\models');
-      return toast('Ditado indisponível: ' + detail + '. Rode tools\\whisper-setup.js para instalar.', 14000);
+        ? 'binário whisper-cli ausente'
+        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime/whisper/models');
+      return toast('Ditado indisponível: ' + detail + '. Rode tools/whisper-setup.js para instalar.', 14000);
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const stream = await openMicStream();
+      const track = stream.getAudioTracks()[0];
+      const settings = track?.getSettings?.() || {};
+      if (!micPreference(MIC_DEVICE_KEY) && track?.label) saveMicPreference(undefined, track.label);
       const Ctx = window.AudioContext || window.webkitAudioContext;
-      const ctx = new Ctx({ sampleRate: 16000 });
+      const ctx = new Ctx();
       await ctx.resume().catch(() => {});
       const source = ctx.createMediaStreamSource(stream);
-      const proc = ctx.createScriptProcessor(2048, 1, 1);
+      const highpass = ctx.createBiquadFilter();
+      highpass.type = 'highpass';
+      highpass.frequency.value = 80;
+      highpass.Q.value = 0.707;
+      const proc = ctx.createScriptProcessor(DICTATION_FRAME, 1, 1);
       const mute = ctx.createGain();
       mute.gain.value = 0;
-      dictation.stream = stream; dictation.ctx = ctx; dictation.source = source; dictation.proc = proc; dictation.mute = mute;
-      dictation.chunks = []; dictation.frames = 0; dictation.sampleRate = ctx.sampleRate || 16000;
+      dictation.stream = stream; dictation.ctx = ctx; dictation.source = source; dictation.highpass = highpass; dictation.proc = proc; dictation.mute = mute;
+      dictation.chunks = []; dictation.frames = 0; dictation.sampleRate = ctx.sampleRate || settings.sampleRate || 48000;
       dictationPendingSend = false;
       proc.onaudioprocess = event => {
         if (dictation.proc !== proc) return;
@@ -721,22 +822,23 @@
         dictation.chunks.push(copy);
         dictation.frames += copy.length;
       };
-      source.connect(proc);
+      source.connect(highpass);
+      highpass.connect(proc);
       proc.connect(mute);
       mute.connect(ctx.destination);
-      for (const track of stream.getAudioTracks()) track.onended = () => { if (dictation.state === 'recording') stopDictation(); };
+      for (const track2 of stream.getAudioTracks()) track2.onended = () => { if (dictation.state === 'recording') stopDictation(); };
       dictation.timer = setTimeout(() => {
         if (dictation.state === 'recording') { toast('Ditado: limite de 3 minutos atingido; transcrevendo…', 6000); stopDictation(); }
       }, DICTATION_MAX_MS);
       setDictationState('recording');
-      dictationLog('gravação iniciada | sampleRate:', dictation.sampleRate, '| microfone:', stream.getAudioTracks()[0]?.label || '?');
+      dictationLog('gravação iniciada | sampleRate:', dictation.sampleRate, '| microfone:', track?.label || '?', '| deviceId:', String(settings.deviceId || 'padrão').slice(0, 12));
       toast('Gravando… fale o prompt e clique no microfone de novo para parar e transcrever.', 6000);
     } catch (error) {
       cleanupDictationAudio();
       setDictationState('idle');
       const name = error?.name || '';
       toast(name === 'NotAllowedError' || name === 'SecurityError'
-        ? 'Microfone bloqueado: permita o acesso ao microfone nas configurações de privacidade do Windows.'
+        ? 'Microfone bloqueado: permita o acesso ao microfone nas configurações de privacidade do sistema.'
         : 'Não foi possível abrir o microfone: ' + (error?.message || String(error)), 12000);
     }
   }
@@ -762,19 +864,11 @@
       const all = new Float32Array(frames);
       let offset = 0;
       for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length; }
-      const pcm = new Int16Array(frames);
-      for (let i = 0; i < frames; i++) {
-        const s = Math.max(-1, Math.min(1, all[i]));
-        pcm[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
-      }
-      const bytes = new Uint8Array(pcm.buffer);
-      let binary = '';
-      const step = 0x8000;
-      for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-      const pcm16Base64 = btoa(binary);
-      dictationLog('gravação parada | segundos:', seconds.toFixed(2), '| PCM bytes:', bytes.length);
+      const audio = await renderPcm16(all, frames, rate);
+      const pcm16Base64 = encodePcm16Base64(audio.pcm);
+      dictationLog('gravação parada | segundos:', seconds.toFixed(2), '| taxa enviada:', audio.sampleRate, '| resample:', audio.resampled, '| PCM bytes:', audio.pcm.byteLength);
       toast('Transcrevendo o áudio…', 8000);
-      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: rate, language: 'pt' });
+      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: audio.sampleRate, language: 'pt' });
       dictationLog('transcrição:', JSON.stringify({ ok: result?.ok, ms: result?.ms, silent: result?.silent, code: result?.code, text: result?.text ? String(result.text).slice(0, 120) : '' }));
       if (!result?.ok) {
         dictationPendingSend = false;
@@ -872,6 +966,7 @@
         button.className = 'archive-mic';
         button.dataset.state = dictation.state;
         button.onclick = toggleDictation;
+        button.oncontextmenu = event => { event.preventDefault(); cycleMicDevice(); };
         let anchor = send || null;
         while (anchor && anchor.parentNode !== actions) anchor = anchor.parentNode;
         if (anchor && anchor.parentNode === actions) actions.insertBefore(button, anchor);

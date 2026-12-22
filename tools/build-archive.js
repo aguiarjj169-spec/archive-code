@@ -371,11 +371,13 @@ for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll'
 }
 if (!fs.readdirSync(whisperDir).some(name => /^ggml-cpu-.*\.dll$/i.test(name))) fail('DLLs ggml-cpu-*.dll ausentes em runtime/whisper');
 if (!fs.existsSync(path.join(whisperDir, 'samples', 'jfk.wav'))) fail('amostra de teste do ditado ausente: runtime/whisper/samples/jfk.wav');
-const whisperModelFile = path.join(install, 'runtime', 'whisper', 'models', 'ggml-small-q5_1.bin');
-if (!fs.existsSync(whisperModelFile)) log('AVISO: modelo do Whisper ausente em ' + whisperModelFile + ' (rode tools/whisper-setup.js para o ditado por voz funcionar)');
+const whisperPreferred = ['ggml-large-v3-turbo-q5_0.bin', 'ggml-medium-q5_0.bin', 'ggml-small-q5_1.bin'];
+if (!whisperPreferred.some(name => fs.existsSync(path.join(install, 'runtime', 'whisper', 'models', name)))) {
+  log('AVISO: modelo do Whisper ausente em ' + path.join(install, 'runtime', 'whisper', 'models') + ' (rode tools/whisper-setup.js para o ditado por voz funcionar)');
+}
 const speechFinal = fs.readFileSync(path.join(runtimeDst, 'speech.cjs'), 'utf8');
-if (!speechFinal.includes('transcribePcm') || !speechFinal.includes('whisper.cpp') || !speechFinal.includes('ggml-small-q5_1.bin')) fail('speech.cjs incompleto');
-if (!speechFinal.includes('normalizePcm16') || !speechFinal.includes("'-bs', '1'") || !speechFinal.includes("'-bo', '1'")) fail('speech.cjs sem normalizacao de pico ou flags rapidas (-bs 1 -bo 1)');
+if (!speechFinal.includes('transcribePcm') || !speechFinal.includes('whisper.cpp') || !speechFinal.includes('ggml-large-v3-turbo-q5_0.bin')) fail('speech.cjs incompleto');
+if (!speechFinal.includes('normalizePcm16') || !speechFinal.includes('trimSilence') || !speechFinal.includes('--prompt') || !speechFinal.includes("'-bs', String(BEAM_SIZE)") || !speechFinal.includes("'-bo', String(BEST_OF)") || !speechFinal.includes('BEAM_SIZE = 5')) fail('speech.cjs sem normalizacao/VAD, prompt inicial ou flags de qualidade (beam 5)');
 const mcpFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
 if (!mcpFinal.includes("require('./computer-use.cjs')") || !mcpFinal.includes("require('./screen-stream.cjs')") || !mcpFinal.includes("name: 'screen_capture'") || !mcpFinal.includes("name: 'screen_stream_start'") || !mcpFinal.includes("name: 'screen_look'") || !mcpFinal.includes("name: 'screen_burst'") || !mcpFinal.includes("name: 'screen_watch'") || !mcpFinal.includes("name: 'ui_invoke'") || !mcpFinal.includes("computer: ['computer-use']")) fail('ferramentas computer-use/stream ausentes no archive-mcp.cjs');
 const cuPs1Final = fs.readFileSync(path.join(runtimeDst, 'computer-use.ps1'), 'utf8');

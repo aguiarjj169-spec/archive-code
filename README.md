@@ -42,7 +42,7 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 - **MCP `archive-skills`**: 33 ferramentas de skills, perfis, memória do projeto, `re_scan_pattern` e computer-use.
 - **MCP `SKW-CRACKER-V2`**: pacote CRACKER SKW 2.3.0 embutido.
 - **Computer-use com visão da tela**: mouse, teclado, janelas, OCR e UI Automation, com stream da tela em tempo real e modo `human: true` (movimento e digitação com ritmo natural).
-- **Ditado por voz 100% offline**: whisper.cpp + modelo `ggml-small-q5_1.bin` em `runtime\whisper`. O áudio é capturado pelo microfone, transcrito na própria máquina e inserido no prompt — nada sai do PC. Se mandar a mensagem durante a gravação, o ditado termina, insere o texto e envia junto.
+- **Ditado por voz 100% offline**: whisper.cpp + modelo padrão `ggml-large-v3-turbo-q5_0.bin` (~574 MB; usa `ggml-medium-q5_0.bin`, `ggml-small-q5_1.bin` ou `ggml-base-q5_1.bin` como fallback se estiverem presentes) em `runtime\whisper`. A captura usa a taxa nativa do microfone, filtro high-pass de 80 Hz e reamostragem de qualidade para 16 kHz no renderer; o runtime corta silêncio por energia (VAD), normaliza pela energia da fala e transcreve com beam search 5 + prompt inicial em pt-BR. Botão direito no microfone alterna o dispositivo de entrada. O áudio é transcrito na própria máquina e inserido no prompt — nada sai do PC. Se mandar a mensagem durante a gravação, o ditado termina, insere o texto e envia junto.
 - **Biblioteca de jailbreaks**: modal no app lê `jailbreaks\` do projeto aberto, permite colar/salvar `.txt`, ativar (grava no `AGENTS.md` do perfil) e desativar. O build acompanha apenas `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` em `runtime\defaults\jailbreaks`.
 - **Sem updater**: nenhuma checagem de atualização, nenhum instalador baixado.
 
@@ -71,7 +71,7 @@ runtime/                     runtime do app (Node CJS + PowerShell)
   defaults/                  AGENTS.md, agentes (master, analisador), tema, 103 skills, jailbreak CARCARA
   plugins/                   plugin agents-control
   skw-cracker/               pacote CRACKER SKW 2.3.0 (MCP próprio, dist + node_modules)
-  whisper/                   whisper-cli.exe + DLLs (b5907) + samples (o modelo vai no payload)
+  whisper/                   whisper-cli.exe + DLLs (b5907) + samples (modelos em runtime/whisper/models)
 overlay/                     fontes do app (main, preload, renderer, assets)
 launchers/                   ArchiveCode.vbs, ArchiveCode-Desktop.bat, archivecode.cmd
 tools/                       build, patch de marca/ícone, probe CDP, whisper-setup, setup/
@@ -85,7 +85,7 @@ LICENSE                      MIT (OpenCode)
 Pré-requisitos: Windows x64, Node.js 22+ (o runtime embutido tem `node:sqlite`), .NET Framework 4.x (`csc.exe`) e uma instalação do motor OpenCode 2.5.2 com o `out` pristine extraído (o `build-archive.js` restaura o `out` do Electron a partir dele via `ARCHIVE_PRISTINE`, default `%TEMP%\archive_pristine_app\out`).
 
 ```powershell
-# 1. motor de ditado (baixa whisper.cpp b5907 + modelo ~190 MB) e modelo na instalacao
+# 1. motor de ditado (baixa whisper.cpp b5907 + ggml-large-v3-turbo-q5_0.bin ~574 MB) e modelo na instalacao
 node tools/whisper-setup.js --install "%LOCALAPPDATA%\Programs\ArchiveOpencode"
 
 # 2. build do app (rebrand, patches de runtime, overlay, ícone, atalhos, validação)
@@ -104,6 +104,6 @@ O passo 4 usa `robocopy`, `tar.exe` (bsdtar) e `csc.exe` do .NET Framework; gera
 ## Créditos e licenças
 
 - Base: OpenCode 2.5.2 (Electron + OpenCode CLI) — MIT (`LICENSE`).
-- Ditado: whisper.cpp `b5907` (MIT) e modelo `ggml-small-q5_1.bin` (MIT, weights OpenAI Whisper).
+- Ditado: whisper.cpp `b5907` (MIT) e modelo `ggml-large-v3-turbo-q5_0.bin` (MIT, weights OpenAI Whisper).
 - Skills de terceiros: pack CRACKER SKW 2.3.0, Thox UI 2.3, pack de design & motion — mantidas com seus textos originais em `runtime\defaults\skills`.
 - Runtime, overlay, Auto WARP, stream de tela e instalador: parte deste repositório.

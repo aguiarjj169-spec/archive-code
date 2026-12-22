@@ -1,7 +1,9 @@
 // Instala o motor de ditado do Archive Code (whisper.cpp) e o modelo ggml no local esperado.
-// Uso: <node> tools/whisper-setup.js [--install <dir>] [--model ggml-small-q5_1.bin] [--force]
+// Uso: <node> tools/whisper-setup.js [--install <dir>] [--model ggml-large-v3-turbo-q5_0.bin] [--force]
 // - Binario + DLLs vao para <source>/runtime/whisper (o build copia para a instalacao).
 // - Modelo vai para <install>/runtime/whisper/models (o build nao apaga essa pasta).
+// O padrao e o large-v3-turbo q5_0 (~574 MB): melhor acuracia em pt-BR. small/medium/base ficam
+// como opcoes de fallback quando o modelo maior nao estiver presente.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -12,6 +14,8 @@ const { spawnSync } = require('node:child_process');
 const RELEASE = 'b5907';
 const BIN_URL = `https://github.com/ggml-org/whisper.cpp/releases/download/${RELEASE}/whisper-bin-x64.zip`;
 const MODELS = {
+  'ggml-large-v3-turbo-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin',
+  'ggml-medium-q5_0.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q5_0.bin',
   'ggml-small-q5_1.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin',
   'ggml-base-q5_1.bin': 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin'
 };
@@ -21,7 +25,7 @@ const project = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const flag = name => { const i = args.indexOf(name); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : null; };
 const install = typeof flag('--install') === 'string' ? flag('--install') : (process.env.ARCHIVE_INSTALL || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'ArchiveOpencode'));
-const modelName = typeof flag('--model') === 'string' ? flag('--model') : 'ggml-small-q5_1.bin';
+const modelName = typeof flag('--model') === 'string' ? flag('--model') : 'ggml-large-v3-turbo-q5_0.bin';
 const force = !!flag('--force');
 const binDir = path.join(project, 'runtime', 'whisper');
 const modelDir = path.join(install, 'runtime', 'whisper', 'models');
