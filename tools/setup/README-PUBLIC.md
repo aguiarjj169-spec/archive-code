@@ -6,7 +6,7 @@ Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (
 
 ## Instalar
 
-Execute `ArchiveCode-Setup.exe` (duplo clique). O instalador é um executável único com o payload embutido e faz tudo sozinho:
+Baixe o `ArchiveCode-Setup.exe` na aba **Releases** deste repositório e execute (duplo clique). O instalador é um executável único com o payload embutido e faz tudo sozinho:
 
 1. O Windows pede permissão de administrador (UAC): clique **Sim**. A elevação é necessária para instalar o Cloudflare WARP por padrão; o Archive Code em si roda sem admin.
 2. Extrai o Archive Code para `%LOCALAPPDATA%\Programs\ArchiveOpencode` (instalação por usuário).
@@ -61,7 +61,7 @@ Arquivos: `runtime\warp.cjs` (controller), `runtime\network.cjs` (configura o co
 ## Estrutura da pasta
 
 ```
-ArchiveCode-Setup.exe        instalador com payload embutido
+ArchiveCode-Setup.exe        instalador (asset da Release, fora do git)
 runtime/                     runtime do app (Node CJS + PowerShell)
   archive-mcp.cjs             MCP archive-skills (33 ferramentas)
   warp.cjs / network.cjs     mod WARP
