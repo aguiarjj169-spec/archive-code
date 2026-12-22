@@ -1,8 +1,8 @@
-# Archive Code — OpenCode modificado + mod WARP
+# Archive Code — OpenCode modificado + Auto WARP
 
-**Archive Code** é um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com visual e nome próprios, runtime próprio e alguns extras: mod WARP (com Auto WARP), MCPs embutidos, computer-use com visão da tela, ditado por voz offline, biblioteca de jailbreaks e uma barra de ações nova no chat.
+**Archive Code** é um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com visual e nome próprios, runtime próprio e alguns extras: Auto WARP, MCPs embutidos, computer-use com visão da tela, ditado por voz offline, biblioteca de jailbreaks e uma barra de ações nova no chat.
 
-Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (MIT, ver `LICENSE`); o restante é o mod descrito abaixo.
+Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (MIT, ver `LICENSE`); o restante é o build descrito abaixo.
 
 ## Instalar
 
@@ -36,7 +36,7 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 ## O que vem no build
 
 - **Archive Code**: Electron `ArchiveCode.exe` + motor `opencode-cli.exe` próprio na porta `3088`, perfil `%APPDATA%\ai.archive.desktop`, config `%USERPROFILE%\.config\archive`. Não depende do OpenCode instalado na máquina.
-- **Barra de ações no chat**: chip WARP, `WarpRotate`, `Internet normal`, `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de ditado por voz.
+- **Barra de ações no chat**: `Auto WARP`, `Criar Jailbreak`, `✦ Melhorar`, `Desfazer`, `Jailbreak` e o botão de ditado por voz.
 - **103 skills** em `runtime\defaults\skills` (design & motion, Thox UI, CRACKER SKW 2.3.0, `computer-use`, `jailbreak-creator-v12`, engenharia reversa, kernel, etc.), já sincronizadas para o perfil e para os projetos abertos.
 - **Agente `master` como primário**: `runtime\defaults\agents` traz `master.md` (agente principal) e `analisador.md` (subagente). `build` e `plan` ficam desativados; também ficam disponíveis `general` e `explore`.
 - **MCP `archive-skills`**: 33 ferramentas de skills, perfis, memória do projeto, `re_scan_pattern` e computer-use.
@@ -46,14 +46,16 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 - **Biblioteca de jailbreaks**: modal no app lê `jailbreaks\` do projeto aberto, permite colar/salvar `.txt`, ativar (grava no `AGENTS.md` do perfil) e desativar. O build acompanha apenas `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` em `runtime\defaults\jailbreaks`.
 - **Sem updater**: nenhuma checagem de atualização, nenhum instalador baixado.
 
-## Mod WARP (WarpRotate v2 + Auto WARP)
+## Auto WARP
 
-O mod opera o cliente oficial Cloudflare WARP (`warp-cli.exe`) por trás de dois controles na barra:
+O Cloudflare WARP continua sendo o WARP normal da máquina. O botão **Auto WARP** na barra do chat serve para o Archive Code retomar o trabalho sozinho quando aparece a mensagem de limite grátis:
 
-- **WarpRotate** (`runtime\warp.cjs`): troca o IP público de saída com estratégias em sequência — `disconnect`/`connect`, `tunnel rotate-keys` e `tunnel endpoint set` em endpoints MASQUE alternativos. A cada tentativa mede o IP real em `https://www.cloudflare.com/cdn-cgi/trace`, descarta IP repetido ou já queimado (`warp-burned.json` no perfil, com janela de expiração) e entrega o primeiro IP novo. No sucesso mostra `IP novo verificado`; em falha, `Não foi possível trocar o IP do WARP.`
-- **Auto WARP — trabalha a noite toda sozinho** (toggle persistido em `%USERPROFILE%\.config\archive\archive-auto-warp.json`): ligue o toggle, mande o prompt e pode ir dormir. Quando a mensagem de limite grátis aparece no chat, ele fecha o aviso de upsell, chama o WarpRotate — que vai de estratégia em estratégia (`reconnect`, `rotate-keys`, endpoints MASQUE) descartando IP repetido, recente ou queimado até achar um IP novo — e, quando o IP muda de verdade, escreve sozinho no campo de texto a continuação "Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir." e clica em Enviar. A IA volta a trabalhar. Se bater o limite de novo, o ciclo se repete, quantas vezes for preciso, sem timer e sem você na frente do PC.
+1. Ligue o **Auto WARP** e mande o prompt normalmente.
+2. Quando o limite grátis aparecer no chat, o app fecha o aviso de upsell, troca o IP do WARP e envia a continuação "Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir."
+3. Se a troca do IP não der certo, o compositor não estiver disponível ou o envio não sair, ele tenta de novo em loop, sem parar no primeiro erro, até conseguir um IP novo e a mensagem ser enviada — ou até você desligar o botão.
+4. Se o limite bater de novo mais tarde, o ciclo se repete. Pode deixar rodando a noite toda.
 
-Arquivos: `runtime\warp.cjs` (controller), `runtime\network.cjs` (configura o controller com o perfil real), `overlay\renderer\archive-custom.js` (chip, botões e ciclo do Auto WARP), `overlay\main\archive-custom.js` + `overlay\preload\index.cjs` (IPC `archive:warp`, `archive:rotate`, `archive:system`, `archive:auto-warp-get`, `archive:auto-warp-set`).
+O estado ligado/desligado fica salvo no perfil (`%USERPROFILE%\.config\archive\archive-auto-warp.json`). O app só enxerga a aba que está aberta na tela; para o modo automático, deixe a conversa aberta.
 
 ## Estrutura da pasta
 
@@ -61,7 +63,7 @@ Arquivos: `runtime\warp.cjs` (controller), `runtime\network.cjs` (configura o co
 ArchiveCode-Setup.exe        instalador (asset da Release, fora do git)
 runtime/                     runtime do app (Node CJS + PowerShell)
   archive-mcp.cjs             MCP archive-skills (33 ferramentas)
-  warp.cjs / network.cjs     mod WARP
+  warp.cjs / network.cjs     troca de IP do WARP (Auto WARP)
   computer-use.cjs/.ps1      mouse, teclado, janelas, OCR, UI Automation (human:true)
   screen-stream.cjs/.ps1     stream de tela em tempo real + MJPEG local
   speech.cjs                 ditado offline (whisper.cpp)
@@ -90,7 +92,7 @@ node tools/whisper-setup.js --install "%LOCALAPPDATA%\Programs\ArchiveOpencode"
 $env:ARCHIVE_PRISTINE = "<caminho do out pristine>"
 node tools/build-archive.js
 
-# 3. testes do runtime (temporários, MCP, SKW, sync .opencode, WARP v2, launcher)
+# 3. testes do runtime (temporários, MCP, SKW, sync .opencode, Auto WARP, launcher)
 node tests/runtime.test.js "%LOCALAPPDATA%\Programs\ArchiveOpencode"
 
 # 4. instalador (payload embutido em ArchiveCode-Setup.exe)
@@ -104,4 +106,4 @@ O passo 4 usa `robocopy`, `tar.exe` (bsdtar) e `csc.exe` do .NET Framework; gera
 - Base: OpenCode 2.5.2 (Electron + OpenCode CLI) — MIT (`LICENSE`).
 - Ditado: whisper.cpp `b5907` (MIT) e modelo `ggml-small-q5_1.bin` (MIT, weights OpenAI Whisper).
 - Skills de terceiros: pack CRACKER SKW 2.3.0, Thox UI 2.3, pack de design & motion — mantidas com seus textos originais em `runtime\defaults\skills`.
-- Runtime, overlay, mod WARP, stream de tela e instalador: parte deste repositório.
+- Runtime, overlay, Auto WARP, stream de tela e instalador: parte deste repositório.

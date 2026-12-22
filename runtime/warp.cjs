@@ -116,7 +116,7 @@ async function defaultProbe({ credential, request = fetch, model = PROBE_MODEL, 
 }
 
 function createController({ command = run, sleep = delay, request = fetch, now = Date.now, profile = defaultProfile(), credential = () => readCredential(profile), probe, traceUrl = TRACE_URL, endpoints = ROTATION_ENDPOINTS } = {}) {
-  let pending, operation;
+  let pending;
   const stateFile = path.join(profile, 'warp-burned.json');
 
   function loadState() {
@@ -143,24 +143,6 @@ function createController({ command = run, sleep = delay, request = fetch, now =
       fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state, null, 2));
       fs.renameSync(stateFile + '.tmp', stateFile);
     } catch {}
-  }
-
-  async function status() {
-    try {
-      const message = await command(['status']);
-      const connected = /Status update:\s*Connected\b/i.test(message);
-      const cached = loadState();
-      return {
-        Mode: connected ? 'warp' : /Status update:\s*Disconnected\b/i.test(message) ? 'system' : 'unavailable',
-        Connected: connected,
-        Busy: !!pending,
-        Address: cached.lastAddress || '',
-        Reason: '',
-        Message: message
-      };
-    } catch (error) {
-      return { Mode: 'unavailable', Connected: false, Busy: !!pending, Address: '', Reason: '', Message: error.message };
-    }
   }
 
   async function trace() {
@@ -336,31 +318,11 @@ function createController({ command = run, sleep = delay, request = fetch, now =
   }
 
   function rotate() {
-    if (pending && operation !== 'rotate') return Promise.reject(Error('Aguarde a troca de conexao terminar.'));
-    if (!pending) {
-      operation = 'rotate';
-      pending = rotateInternal().finally(() => { pending = undefined; operation = undefined; });
-    }
+    if (!pending) pending = rotateInternal().finally(() => { pending = undefined; });
     return pending;
   }
 
-  function useSystem() {
-    if (pending) return Promise.reject(Error('Aguarde a troca de conexao terminar.'));
-    operation = 'system';
-    pending = (async () => {
-      await command(['disconnect']);
-      const deadline = now() + 15000;
-      while (now() < deadline) {
-        const current = await status();
-        if (current.Mode === 'system') return { ...current, Busy: false, Reason: '', Message: 'Internet normal ativada. WARP desconectado.' };
-        await sleep(300);
-      }
-      throw Error('O WARP nao confirmou a desconexao.');
-    })().finally(() => { pending = undefined; operation = undefined; });
-    return pending;
-  }
-
-  return { status, rotate, useSystem, trace };
+  return { rotate, trace };
 }
 
 module.exports = { ...createController(), createController, readCredential, defaultProbe, ROTATION_ENDPOINTS, GATEWAY_URL, PROBE_MODEL };

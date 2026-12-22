@@ -2,7 +2,7 @@
   const api = window.archive;
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
-  let settings, original, toastTimer, rotating = false;
+  let settings, original, toastTimer;
 
   function toast(message, duration = 7000) {
     document.getElementById('archive-toast')?.remove();
@@ -302,37 +302,6 @@
     finally { button.disabled = false; button.textContent = '✦ Melhorar'; }
   }
 
-  async function rotateWarp() {
-    if (rotating) return;
-    rotating = true;
-    document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = true; });
-    document.querySelectorAll('.archive-rotate').forEach(button => { button.textContent = 'Trocando…'; });
-    try {
-      const state = await api.rotate();
-      const ok = state?.Reason === 'ok';
-      toast(ok ? 'IP novo verificado' : 'Não foi possível trocar o IP do WARP.', ok ? 6000 : 12000);
-      await warpStatus();
-    }
-    catch (error) { toast(error.message || String(error)); }
-    finally {
-      rotating = false;
-      document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = false; });
-      document.querySelectorAll('.archive-rotate').forEach(button => { button.textContent = 'WarpRotate'; });
-    }
-  }
-
-  async function useSystem() {
-    if (rotating) return;
-    rotating = true;
-    document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = true; });
-    try { const state = await api.useSystem(); toast(state.Message); await warpStatus(); }
-    catch (error) { toast(error.message || String(error)); }
-    finally {
-      rotating = false;
-      document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = false; });
-    }
-  }
-
   // O roteador do app usa abas em memoria e um link interno real: history.pushState muda a URL
   // mas nao cria aba. A rota precisa do serverKey em base64url (ex.: sidecar -> c2lkZWNhcg)
   // e a aba so abre quando o clique passa pela interceptacao de links do app.
@@ -388,36 +357,19 @@
     }
   }
 
-  async function warpStatus() {
-    try {
-      const state = await api.warp();
-      document.querySelectorAll('.archive-proxy').forEach(el => {
-        el.textContent = state.Busy ? 'WARP · reconectando' : state.Connected ? 'WARP ON' : state.Mode === 'system' ? 'INTERNET NORMAL' : 'WARP OFF';
-        el.title = state.Busy ? 'Reconectando o túnel Cloudflare WARP…'
-          : state.Connected ? 'Cloudflare WARP conectado'
-          : state.Mode === 'system' ? 'Internet normal do computador (WARP desconectado)'
-          : (state.Message || 'Cloudflare WARP indisponível');
-        el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
-        el.dataset.reason = state.Reason || '';
-      });
-      document.querySelectorAll('.archive-system').forEach(button => button.setAttribute('aria-pressed', String(state.Mode === 'system')));
-    } catch {
-      document.querySelectorAll('.archive-proxy').forEach(el => { el.textContent = 'WARP OFF'; el.title = 'Cloudflare WARP indisponível'; el.dataset.state = 'off'; });
-    }
-  }
-
   // ---------------------------------------------------------------- Auto WARP
   // Ao aparecer a mensagem de limite grátis no chat (linha Error no fim da timeline) com o
   // toggle ligado: fecha o aviso de upsell, troca o IP do Cloudflare WARP e, quando o IP muda,
-  // envia a continuação pelo compositor. Se o modelo responder, o trabalho segue. O estado do
-  // toggle fica gravado no perfil (main).
+  // envia a continuação pelo compositor. Falha em qualquer etapa só reagenda a tentativa: o
+  // ciclo insiste até o IP novo ser confirmado e a mensagem sair, ou até o toggle ser desligado.
+  // O estado do toggle fica gravado no perfil (main).
   const AUTO_WARP_MESSAGE = 'Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir.';
   const AUTO_WARP_LIMIT = /Voc[eê] usou as mensagens gratuitas de hoje|Limite de uso gratuito excedido|Limite gratuito atingido|FreeUsageLimitError|You['’]ve used today['’]s free messages|Free limit reached|Free usage exceeded/i;
   const AUTO_WARP_DISMISS = ['Não mostrar novamente', "Don't show again", 'No mostrar de nuevo', 'Ne plus afficher à nouveau', 'Non mostrare più', 'Nicht mehr anzeigen', 'No volver a mostrar', 'Nie pokazuj ponownie', '不再显示', '今後表示しない'];
+  const AUTO_WARP_RETRY_MS = 2500;
   const autoWarpHandled = new Set();
   let autoWarpEnabled = false;
   let autoWarpBusy = false;
-  let autoWarpLastCycle = 0;
   let autoWarpCheckTimer = 0;
   let autoWarpDismissTimer = 0;
 
@@ -429,7 +381,7 @@
       button.setAttribute('aria-pressed', String(autoWarpEnabled));
       button.dataset.busy = autoWarpBusy ? '1' : '0';
       button.title = autoWarpEnabled
-        ? 'Auto WARP ligado: quando a mensagem de limite grátis aparecer no chat, troca o IP do WARP e envia automaticamente "' + AUTO_WARP_MESSAGE.slice(0, 40) + '…"'
+        ? 'Auto WARP ligado: quando a mensagem de limite grátis aparecer no chat, troca o IP do WARP e envia a continuação, insistindo até conseguir'
         : 'Auto WARP desligado: clicar liga a troca do IP do WARP + envio automático da continuação quando a mensagem de limite grátis aparecer no chat';
     });
   }
@@ -446,7 +398,7 @@
       const saved = await api.autoWarpSet({ enabled: next });
       applyAutoWarp(saved?.enabled === true);
       toast(autoWarpEnabled
-        ? 'Auto WARP ativado: ao aparecer a mensagem de limite grátis no chat, troca o IP do WARP e envia a continuação automaticamente.'
+        ? 'Auto WARP ativado: ao aparecer a mensagem de limite grátis no chat, troca o IP do WARP e envia a continuação até conseguir.'
         : 'Auto WARP desativado.', 9000);
     } catch (error) { toast('Auto WARP: ' + (error?.message || String(error))); }
   }
@@ -511,63 +463,80 @@
     if (!AUTO_WARP_LIMIT.test(text)) return;
     const key = last.getAttribute('data-message-id') || ('idx:' + rows.length + ':' + text.slice(0, 120));
     if (autoWarpHandled.has(key)) return;
-    if (Date.now() - autoWarpLastCycle < 8000) return;
-    autoWarpHandled.add(key);
-    if (autoWarpHandled.size > 300) autoWarpHandled.delete(autoWarpHandled.values().next().value);
     autoWarpLog('limite grátis detectado na última linha; chave:', key, '| texto:', text.slice(0, 140));
     runAutoWarpCycle(key);
+  }
+
+  // Uma tentativa do ciclo: sem IP novo verificado, rotaciona; com o IP novo, preenche o
+  // compositor e clica em Enviar. Só devolve sent: true quando a continuação saiu.
+  async function autoWarpAttempt(verified) {
+    if (!verified) {
+      let state = null;
+      try {
+        state = await api.rotate();
+      } catch (error) {
+        autoWarpLog('rotação falhou; nova tentativa em instantes:', error?.message || String(error));
+        return { verified: null, sent: false };
+      }
+      if (!state || state.Reason !== 'ok' || !state.Address || !state.Changed) {
+        autoWarpLog('IP não mudou; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
+        return { verified: null, sent: false };
+      }
+      autoWarpLog('rotação:', JSON.stringify({ Address: state.Address, PreviousAddress: state.PreviousAddress, Changed: state.Changed, Reason: state.Reason, Strategy: state.Strategy, Attempts: state.Attempts, Probe: state.Probe, Message: state.Message }));
+      verified = state;
+    }
+    if (!autoWarpEnabled) return { verified, sent: false };
+    dismissUpsell();
+    const editor = composerEditor();
+    if (!editor) {
+      autoWarpLog('compositor não encontrado; nova tentativa em instantes');
+      return { verified, sent: false };
+    }
+    replace(editor, AUTO_WARP_MESSAGE);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    await sleep(250);
+    const send = await waitFor(() => {
+      const btn = sendButton();
+      return btn && !btn.disabled ? btn : null;
+    }, 3000, 100);
+    if (!send) {
+      autoWarpLog('botão Enviar não habilitou; nova tentativa em instantes');
+      return { verified, sent: false };
+    }
+    if (!autoWarpEnabled) return { verified, sent: false };
+    send.click();
+    return { verified, sent: true };
   }
 
   async function runAutoWarpCycle(key) {
     if (autoWarpBusy) return;
     autoWarpBusy = true;
-    autoWarpLastCycle = Date.now();
     applyAutoWarpButtons();
-    let state = null;
+    autoWarpDismissTimer = setInterval(dismissUpsell, 250);
+    toast('Auto WARP: mensagem de limite grátis detectada. Trocando o IP do WARP e enviando a continuação…', 20000);
     try {
-      toast('Auto WARP: mensagem de limite grátis detectada. Trocando o IP do WARP e enviando a continuação…', 20000);
-      autoWarpDismissTimer = setInterval(dismissUpsell, 250);
-      dismissUpsell();
-      // O controller percorre reconnect -> rotate-keys -> endpoints MASQUE até achar um IP
-      // novo (fora da janela de vistos); a sonda do gateway é só diagnóstico e não bloqueia.
-      state = await api.rotate();
-      autoWarpLog('rotação:', JSON.stringify({ Address: state?.Address, PreviousAddress: state?.PreviousAddress, Changed: state?.Changed, Reason: state?.Reason, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
-      clearInterval(autoWarpDismissTimer);
-      autoWarpDismissTimer = 0;
-      dismissUpsell();
-      await warpStatus();
-      if (!state) {
-        toast('Auto WARP: não foi possível trocar o IP do WARP. Continuação não enviada.', 20000);
-        return;
+      let verified = null;
+      while (autoWarpEnabled) {
+        let result = { verified, sent: false };
+        try {
+          result = await autoWarpAttempt(verified);
+        } catch (error) {
+          autoWarpLog('tentativa falhou; nova tentativa em instantes:', error?.message || String(error));
+        }
+        verified = result.verified;
+        if (result.sent) {
+          autoWarpHandled.add(key);
+          if (autoWarpHandled.size > 300) autoWarpHandled.delete(autoWarpHandled.values().next().value);
+          autoWarpLog('continuação enviada:', JSON.stringify({ key, address: verified.Address, previous: verified.PreviousAddress, strategy: verified.Strategy, attempts: verified.Attempts, probe: verified.Probe }));
+          const trocado = verified.PreviousAddress
+            ? 'IP trocado (' + verified.PreviousAddress + ' → ' + verified.Address + ')'
+            : 'WARP em ' + (verified.Address || '?');
+          toast('Auto WARP: ' + trocado + '. Continuação enviada.', 20000);
+          return;
+        }
+        if (!autoWarpEnabled) break;
+        await sleep(AUTO_WARP_RETRY_MS);
       }
-      if (state.Reason !== 'ok' || !state.Address || !state.Changed) {
-        autoWarpLog('IP não mudou; continuação não enviada:', JSON.stringify({ Reason: state.Reason, Changed: state.Changed, Address: state.Address, Probe: state.Probe, Message: state.Message }));
-        toast('Auto WARP: ' + (state.Message || 'nenhum IP novo conseguiu trocar o WARP.') + ' Continuação não enviada.', 20000);
-        return;
-      }
-      if (!autoWarpEnabled) { toast('Auto WARP desativado durante a troca. Continuação não enviada.', 12000); return; }
-      await sleep(900);
-      dismissUpsell();
-      const editor = composerEditor();
-      if (!editor) { toast('Auto WARP: compositor não encontrado. Continuação não enviada.', 20000); return; }
-      replace(editor, AUTO_WARP_MESSAGE);
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-      await sleep(250);
-      const send = await waitFor(() => {
-        const btn = sendButton();
-        return btn && !btn.disabled ? btn : null;
-      }, 3000, 100);
-      if (!send) { toast('Auto WARP: o botão Enviar não habilitou. A continuação ficou no compositor; envie manualmente.', 20000); return; }
-      if (!autoWarpEnabled) { toast('Auto WARP desativado durante a troca. Continuação não enviada.', 12000); return; }
-      send.click();
-      autoWarpLog('continuação enviada:', JSON.stringify({ key, address: state.Address, previous: state.PreviousAddress, changed: !!state.Changed, strategy: state.Strategy, attempts: state.Attempts, probe: state.Probe }));
-      const trocado = state.PreviousAddress && state.Changed
-        ? 'IP trocado (' + state.PreviousAddress + ' → ' + state.Address + ')'
-        : 'WARP em ' + (state.Address || '?');
-      toast('Auto WARP: ' + trocado + '. Continuação enviada.', 20000);
-    } catch (error) {
-      autoWarpLog('ciclo falhou:', error?.message || String(error));
-      toast('Auto WARP: ' + (error?.message || String(error)), 20000);
     } finally {
       if (autoWarpDismissTimer) { clearInterval(autoWarpDismissTimer); autoWarpDismissTimer = 0; }
       autoWarpBusy = false;
@@ -866,9 +835,9 @@
   // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
   const toolbarObservers = new WeakMap();
   // Limites calibrados com a fonte real (medidos em archive-tools): minima sem overflow em
-  // repouso = wide 719, medium 628, narrow 554, tight 512; em trabalho (labels temporarios e
-  // chip "WARP · reconectando") = 772/680/602/555. Os cortes deixam ~10px de folga em repouso
-  // e o loop de overflow abaixo cobre o estado de trabalho sem nunca quebrar linha.
+  // repouso = wide 719, medium 628, narrow 554, tight 512. Em trabalho (labels temporarios)
+  // os cortes deixam ~10px de folga em repouso e o loop de overflow abaixo cobre o estado
+  // de trabalho sem nunca quebrar linha.
   function updateToolbarDensity(bar) {
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
@@ -892,8 +861,6 @@
   }
 
   function wire(bar) {
-    bar.querySelectorAll('.archive-system').forEach(b => { b.onclick = useSystem; });
-    bar.querySelectorAll('.archive-rotate').forEach(b => { b.onclick = rotateWarp; });
     bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
@@ -933,11 +900,8 @@
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
         <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
-        <span class="archive-proxy" title="Estado do Cloudflare WARP">…</span>
         <span class="archive-tools-sep" aria-hidden="true"></span>
-        <button type="button" class="archive-rotate" title="Reconectar o túnel Cloudflare WARP">WarpRotate</button>
-        <button type="button" class="archive-system" title="Desligar o WARP e usar a conexão normal do computador">Internet normal</button>
-        <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto WARP: ao aparecer a mensagem de limite grátis no chat, troca o IP do WARP e envia a continuação automaticamente">Auto WARP</button>
+        <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto WARP: quando a mensagem de limite grátis aparecer no chat, troca o IP do WARP e envia a continuação, insistindo até conseguir">Auto WARP</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
@@ -949,14 +913,6 @@
       if (settings) apply(settings);
     }
     mountMic();
-    warpStatusIfNeeded();
-  }
-
-  let warpTick = 0;
-  function warpStatusIfNeeded() {
-    if (Date.now() - warpTick < 15000) return;
-    warpTick = Date.now();
-    warpStatus();
   }
 
   const wallpaper = document.createElement('div');
@@ -978,7 +934,6 @@
   mount();
   api.get().then(value => { apply(value); }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
-  setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);
 
   window.addEventListener('error', event => { console.error('[Archive] erro na página:', event.message); });

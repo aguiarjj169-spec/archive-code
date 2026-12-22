@@ -90,7 +90,6 @@ async function main() {
       toolbars: tools.length,
       toolButtons: tools[0] ? [...tools[0].querySelectorAll('button')].map(b => ({ text: b.textContent.trim(), hidden: b.hidden, active: b.dataset.active || null })) : [],
       toolMark: tools[0]?.querySelector('.archive-mark')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
-      proxy: q('.archive-tools .archive-proxy')?.textContent || '',
       toolbarInsideComposer: !!q('[data-component="composer"] .archive-tools'),
       wordmark: q('.archive-wordmark')?.innerText?.replace(/\\s+/g, ' ') || '',
       wordmarkBoxDisplay: q('[data-slot="wordmark-box"]') ? getComputedStyle(q('[data-slot="wordmark-box"]')).display : null,
@@ -147,9 +146,10 @@ async function main() {
         visibleLabels: bar ? [...bar.querySelectorAll('button')].filter(b => b.offsetParent !== null && getComputedStyle(b).visibility !== 'hidden').map(b => b.textContent.trim()) : [],
         forbidden: bar ? [...bar.querySelectorAll('button')].map(b => b.textContent.trim()).filter(t => /^(Tema|Atualizar|Instruções)/.test(t)) : [],
         mark: bar?.querySelector('.archive-mark')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
-        proxy: bar?.querySelector('.archive-proxy')?.textContent || '',
         autoWarp: bar?.querySelector('.archive-autowarp')?.textContent.trim() || '',
         autoWarpPressed: bar?.querySelector('.archive-autowarp')?.getAttribute('aria-pressed') || '',
+        hasProxyChip: !!bar?.querySelector('.archive-proxy'),
+        hasWarpButtons: !!bar?.querySelector('.archive-rotate, .archive-system'),
         dockNodes: document.querySelectorAll('#archive-dock').length
       };
     })()`);
@@ -211,10 +211,10 @@ async function main() {
 
   await step('ipc-status', async () => {
     const version = await evaluate(`window.archive?.appVersion?.()`);
-    const warp = await evaluate(`window.archive?.warp?.()`);
+    const apiShape = await evaluate(`(() => ({ rotate: typeof window.archive?.rotate, warp: typeof window.archive?.warp, useSystem: typeof window.archive?.useSystem }))()`);
     const settings = await evaluate(`window.archive?.get?.().then(v => ({ opacity: v.opacity, blur: v.blur, wallpaper: v.wallpaper, compact: v.compact, instructionsEnabled: v.instructionsEnabled, projectDir: v.projectDir, activeJailbreak: v.activeJailbreak, textLength: (v.instructions || '').length }))`);
     const state = await evaluate(`window.archive?.jailbreakState?.().then(s => ({ projectDir: s.projectDir, folder: s.folder, count: s.files.length, active: s.active }))`);
-    return { version, warp: warp ? { Mode: warp.Mode, Message: warp.Message } : null, settings, state };
+    return { version, apiShape, settings, state };
   });
 
   await step('jailbreak-modal-biblioteca', async () => {

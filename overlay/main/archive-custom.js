@@ -243,20 +243,9 @@ ipcMain.handle('archive:save', async (event, value) => {
   return next;
 });
 
-ipcMain.handle('archive:warp', async event => {
-  check(event);
-  sweepLegacyService();
-  return network.status();
-});
-
 ipcMain.handle('archive:rotate', async event => {
   check(event);
   return network.rotate();
-});
-
-ipcMain.handle('archive:system', async event => {
-  check(event);
-  return network.useSystem();
 });
 
 ipcMain.handle('archive:auto-warp-get', async event => {

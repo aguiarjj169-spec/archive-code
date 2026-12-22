@@ -1,4 +1,4 @@
-// Archive Code Setup - instalador do Archive Code (OpenCode modificado + mod WARP).
+// Archive Code Setup - instalador do Archive Code (OpenCode modificado + Auto WARP).
 // Compilado por tools/build-setup.cjs com o csc.exe do .NET Framework 4.x (C# 5).
 // Uso: ArchiveCode-Setup.exe [/dir=<pasta>] [/silent] [/no-shortcuts] [/no-warp] [/no-launch] [/log=<arquivo>]
 using System;
@@ -15,7 +15,7 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Archive Code Setup")]
 [assembly: AssemblyProduct("Archive Code")]
-[assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + mod WARP (Auto WARP / WarpRotate)")]
+[assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + Auto WARP")]
 [assembly: AssemblyCompany("Archive Code")]
 [assembly: AssemblyVersion("2.5.4.0")]
 [assembly: AssemblyFileVersion("2.5.4.0")]
@@ -397,7 +397,7 @@ namespace ArchiveSetup
             Controls.Add(titleLabel);
 
             subLabel = new Label();
-            subLabel.Text = "OpenCode modificado + mod WARP (WarpRotate v2 / Auto WARP), visao em tempo real e ditado local - v" + Program.Version;
+            subLabel.Text = "OpenCode modificado + Auto WARP, visao em tempo real e ditado local - v" + Program.Version;
             subLabel.ForeColor = Color.FromArgb(160, 168, 180);
             subLabel.AutoSize = false;
             subLabel.Location = new Point(26, 56);

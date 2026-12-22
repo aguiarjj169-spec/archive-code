@@ -31,8 +31,5 @@ async function prepare(options = {}) {
 module.exports = {
   prepare,
   removeLegacyProxy,
-  configure,
-  status: (...args) => warp().status(...args),
-  rotate: (...args) => warp().rotate(...args),
-  useSystem: (...args) => warp().useSystem(...args)
+  rotate: (...args) => warp().rotate(...args)
 };

@@ -293,7 +293,7 @@ const preloadIndex = fs.readFileSync(path.join(appOut, 'preload', 'index.cjs'), 
 checks.autoWarpChip = customJs.includes('class="archive-autowarp"') && customJs.includes('Auto WARP') && customCss.includes('.archive-autowarp') && customJs.includes('autoWarpGet') && customJs.includes('autoWarpSet');
 checks.autoWarpDetector = customJs.includes('[data-timeline-row]') && customJs.includes('Voc[eê] usou as mensagens gratuitas de hoje') && customJs.includes('Limite de uso gratuito excedido') && customJs.includes("Don't show again") && customJs.includes('Continue de onde você parou') && customJs.includes('dialog-stack');
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
-checks.autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || !state.Changed") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP novo verificado');
+checks.autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || !state.Changed") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && !/archive-proxy|archive-system|archive-rotate|WarpRotate|Internet normal|warpStatus|rotateWarp|useSystem/.test(customJs) && !customCss.includes('.archive-proxy') && !customCss.includes('.archive-system') && !/archive:warp|archive:system|useSystem/.test(mainCustom) && !preloadIndex.includes('archive:warp') && !preloadIndex.includes('archive:system') && !preloadIndex.includes('useSystem');
 checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
 checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
 checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(2048') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
@@ -307,7 +307,7 @@ checks.brandI18n = rendererMain.includes('Archive') && rendererBr.includes('Arch
 
 // WARP v2: rotacao real por IP com estrategias, blacklist de IP queimado e sonda diagnostica (nunca bloqueia).
 const warpSource = fs.readFileSync(path.join(runtime, 'warp.cjs'), 'utf8');
-checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'");
+checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta|useSystem|Internet normal|function status/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'");
 const warpLib = require(path.join(runtime, 'warp.cjs'));
 function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.28.197.3', '104.28.197.4'], endpointIp = '104.28.197.99', probe = null } = {}) {
   let connected = true;
@@ -384,13 +384,11 @@ async function warpTests() {
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
     const r1 = await ctrl.rotate();
     const saved1 = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
-    const st = await ctrl.status();
     env.advance(60000);
     const r2 = await ctrl.rotate();
     warpChecks.rateLimitDoesNotBlock = r1.Reason === 'ok' && r1.Address === '104.28.197.20' && r1.Changed === true && r1.Attempts === 1
       && r1.Probe?.Reason === 'rate-limit' && r1.Probe?.Type === 'FreeUsageLimitError' && r1.Probe?.RetryAfter === 4200
-      && saved1.seen.some(s => s.ip === '104.28.197.20' && s.reason === 'rate-limit') && !('account' in saved1) && !('ResetAt' in r1)
-      && st.Address === '104.28.197.20' && st.Reason === '' && !('ResetAt' in st)
+      && saved1.seen.some(s => s.ip === '104.28.197.20' && s.reason === 'rate-limit') && saved1.lastAddress === '104.28.197.20' && !('account' in saved1) && !('ResetAt' in saved1) && !('ResetAt' in r1)
       && r2.Reason === 'ok' && r2.Address === '104.28.197.21' && r2.PreviousAddress === '104.28.197.20' && r2.Changed === true && r2.Attempts === 1
       && env.probes.join(',') === '104.28.197.20,104.28.197.21';
   }
@@ -474,7 +472,10 @@ async function warpTests() {
     } catch (error) { credOk = false; }
     warpChecks.readCredential = credOk;
   }
-  warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
+  const networkLib = require(path.join(runtime, 'network.cjs'));
+  warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.trace === 'function'
+    && !('status' in warpLib) && !('useSystem' in warpLib)
+    && typeof networkLib.prepare === 'function' && typeof networkLib.rotate === 'function' && !('status' in networkLib) && !('useSystem' in networkLib)
     && warpLib.PROBE_MODEL === 'deepseek-v4.1-flash-free' && warpLib.GATEWAY_URL === 'https://opencode.ai/inference/openai/v1/chat/completions' && Array.isArray(warpLib.ROTATION_ENDPOINTS) && warpLib.ROTATION_ENDPOINTS.length >= 7;
   return warpChecks;
 }
