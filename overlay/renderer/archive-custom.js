@@ -305,17 +305,54 @@
   async function rotateWarp() {
     if (rotating) return;
     rotating = true;
-    document.querySelectorAll('.archive-rotate').forEach(button => { button.disabled = true; button.textContent = 'Trocando…'; });
+    document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = true; });
+    document.querySelectorAll('.archive-rotate').forEach(button => { button.textContent = 'Trocando…'; });
     try {
       const state = await api.rotate();
       const ok = state?.Reason === 'ok';
       const moved = ok && state.Address ? ' (' + (state.PreviousAddress ? state.PreviousAddress + ' → ' : '') + state.Address + ')' : '';
       toast(ok ? 'IP novo verificado' + moved : 'Não foi possível trocar o IP do WARP.' + (state?.Message ? ' ' + state.Message : ''), ok ? 6000 : 12000);
+      await warpStatus();
     }
     catch (error) { toast('WarpRotate: ' + (error?.message || String(error)), 12000); }
     finally {
       rotating = false;
-      document.querySelectorAll('.archive-rotate').forEach(button => { button.disabled = false; button.textContent = 'WarpRotate'; });
+      document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = false; });
+      document.querySelectorAll('.archive-rotate').forEach(button => { button.textContent = 'WarpRotate'; });
+    }
+  }
+
+  async function useSystem() {
+    if (rotating) return;
+    rotating = true;
+    document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = true; });
+    try {
+      const state = await api.useSystem();
+      toast(state?.Message || 'Internet normal ativada. WARP desconectado.');
+      await warpStatus();
+    }
+    catch (error) { toast('Internet normal: ' + (error?.message || String(error)), 12000); }
+    finally {
+      rotating = false;
+      document.querySelectorAll('.archive-system,.archive-rotate').forEach(button => { button.disabled = false; });
+    }
+  }
+
+  async function warpStatus() {
+    try {
+      const state = await api.warp();
+      document.querySelectorAll('.archive-proxy').forEach(el => {
+        el.textContent = state.Busy ? 'WARP · reconectando' : state.Connected ? 'WARP ON' : state.Mode === 'system' ? 'INTERNET NORMAL' : 'WARP OFF';
+        el.title = state.Busy ? 'Reconectando o túnel Cloudflare WARP…'
+          : state.Connected ? 'Cloudflare WARP conectado'
+          : state.Mode === 'system' ? 'Internet normal do computador (WARP desconectado)'
+          : (state.Message || 'Cloudflare WARP indisponível');
+        el.dataset.state = state.Connected ? 'on' : state.Mode === 'system' ? 'system' : 'off';
+        el.dataset.reason = state.Reason || '';
+      });
+      document.querySelectorAll('.archive-system').forEach(button => button.setAttribute('aria-pressed', String(state.Mode === 'system')));
+    } catch {
+      document.querySelectorAll('.archive-proxy').forEach(el => { el.textContent = 'WARP OFF'; el.title = 'Cloudflare WARP indisponível'; el.dataset.state = 'off'; });
     }
   }
 
@@ -878,6 +915,7 @@
   }
 
   function wire(bar) {
+    bar.querySelectorAll('.archive-system').forEach(b => { b.onclick = useSystem; });
     bar.querySelectorAll('.archive-rotate').forEach(b => { b.onclick = rotateWarp; });
     bar.querySelectorAll('.archive-autowarp').forEach(b => { b.onclick = toggleAutoWarp; });
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
@@ -918,8 +956,10 @@
       bar.setAttribute('aria-label', 'Archive Code');
       bar.innerHTML = `
         <span class="archive-mark" title="Archive Code"><span class="archive-logo archive-logo-sm">A</span><span class="archive-brand-text">ARCHIVE</span></span>
+        <span class="archive-proxy" title="Estado do Cloudflare WARP">…</span>
         <span class="archive-tools-sep" aria-hidden="true"></span>
         <button type="button" class="archive-rotate" title="Troca o IP do Cloudflare WARP agora (reconecta, testa o IP novo e mostra o resultado)">WarpRotate</button>
+        <button type="button" class="archive-system" title="Desligar o WARP e usar a conexão normal do computador" aria-pressed="false">Internet normal</button>
         <button type="button" class="archive-autowarp" aria-pressed="false" title="Auto WARP: quando a mensagem de limite grátis aparecer no chat, troca o IP do WARP e envia a continuação, insistindo até conseguir">Auto WARP</button>
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
@@ -932,6 +972,14 @@
       if (settings) apply(settings);
     }
     mountMic();
+    warpStatusIfNeeded();
+  }
+
+  let warpTick = 0;
+  function warpStatusIfNeeded() {
+    if (Date.now() - warpTick < 15000) return;
+    warpTick = Date.now();
+    warpStatus();
   }
 
   const wallpaper = document.createElement('div');
@@ -953,6 +1001,7 @@
   mount();
   api.get().then(value => { apply(value); }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
+  setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);
 
   window.addEventListener('error', event => { console.error('[Archive] erro na página:', event.message); });
