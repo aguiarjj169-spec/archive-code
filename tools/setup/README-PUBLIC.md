@@ -1,6 +1,6 @@
 # Archive Code — OpenCode modificado + mod WARP
 
-**Archive Code** é um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com visual e nome próprios, runtime próprio e alguns extras: mod WARP, MCPs embutidos, computer-use com visão da tela, ditado por voz offline, biblioteca de jailbreaks e uma barra de ações nova no chat.
+**Archive Code** é um build modificado do OpenCode (Electron + OpenCode CLI 2.5.2) com visual e nome próprios, runtime próprio e alguns extras: mod WARP (com Auto WARP), MCPs embutidos, computer-use com visão da tela, ditado por voz offline, biblioteca de jailbreaks e uma barra de ações nova no chat.
 
 Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (MIT, ver `LICENSE`); o restante é o mod descrito abaixo.
 
@@ -51,7 +51,7 @@ Feche o app e apague a pasta de instalação, os dois atalhos `Archive Code.lnk`
 O mod opera o cliente oficial Cloudflare WARP (`warp-cli.exe`) por trás de dois controles na barra:
 
 - **WarpRotate** (`runtime\warp.cjs`): troca o IP público de saída com estratégias em sequência — `disconnect`/`connect`, `tunnel rotate-keys` e `tunnel endpoint set` em endpoints MASQUE alternativos. A cada tentativa mede o IP real em `https://www.cloudflare.com/cdn-cgi/trace`, descarta IP repetido ou já queimado (`warp-burned.json` no perfil, com janela de expiração) e entrega o primeiro IP novo. No sucesso mostra `IP novo verificado`; em falha, `Não foi possível trocar o IP do WARP.`
-- **Auto WARP** (toggle persistido em `%USERPROFILE%\.config\archive\archive-auto-warp.json`): quando a mensagem de limite grátis aparece no chat, fecha o diálogo de upsell, chama o WarpRotate e, quando o IP muda de verdade, envia sozinho a continuação ("Continue de onde você parou...").
+- **Auto WARP — trabalha a noite toda sozinho** (toggle persistido em `%USERPROFILE%\.config\archive\archive-auto-warp.json`): ligue o toggle, mande o prompt e pode ir dormir. Quando a mensagem de limite grátis aparece no chat, ele fecha o aviso de upsell, chama o WarpRotate — que vai de estratégia em estratégia (`reconnect`, `rotate-keys`, endpoints MASQUE) descartando IP repetido, recente ou queimado até achar um IP novo — e, quando o IP muda de verdade, escreve sozinho no campo de texto a continuação "Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir." e clica em Enviar. A IA volta a trabalhar. Se bater o limite de novo, o ciclo se repete, quantas vezes for preciso, sem timer e sem você na frente do PC.
 
 Arquivos: `runtime\warp.cjs` (controller), `runtime\network.cjs` (configura o controller com o perfil real), `overlay\renderer\archive-custom.js` (chip, botões e ciclo do Auto WARP), `overlay\main\archive-custom.js` + `overlay\preload\index.cjs` (IPC `archive:warp`, `archive:rotate`, `archive:system`, `archive:auto-warp-get`, `archive:auto-warp-set`).
 
