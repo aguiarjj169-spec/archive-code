@@ -1,0 +1,9 @@
+{
+  "style": "tidal",
+  "lang": "rust",
+  "dock": "right",
+  "placement": "inside",
+  "tabShape": "square",
+  "radius": 6,
+  "motion": true
+}

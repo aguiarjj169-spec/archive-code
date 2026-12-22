@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#040509">
+  <title>NOCTIS · Visuais</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="controls.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><canvas id="waves"></canvas></div>
+  <main id="app">
+    <nav id="rail" role="tablist" aria-orientation="vertical" aria-label="Seções"></nav>
+    <section id="panel">
+      <header>
+        <svg viewBox="0 0 184 44" class="brand" role="img" aria-label="Noctis">
+          <defs><linearGradient id="iris" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#f6ebff"/><stop offset=".55" stop-color="#aa92ff"/><stop offset="1" stop-color="#5367ff"/></linearGradient></defs>
+          <path fill="url(#iris)" d="M35 33A20 20 0 1 1 15 3a19 19 0 0 0 20 30Z"/>
+          <path fill="url(#iris)" d="M28 1q1 15 15 16-14 1-15 16-2-15-16-16Q26 16 28 1"/>
+          <g fill="none" stroke="currentColor" stroke-width="3.3" transform="translate(55 13)">
+            <path d="M0 18V0h1l13 17h1V0M65 0H50a4 4 0 0 0-4 4v9a4 4 0 0 0 4 4H65M71 0H89M80 0v18M98-1v19M124 0h-12a4.25 4.25 0 0 0 0 8.5h8a4.25 4.25 0 0 1 0 8.5h-13"/>
+            <rect x="23" width="15" height="17" rx="5"/>
+          </g>
+        </svg>
+        <div class="head-actions">
+          <button id="search" aria-label="Buscar ajustes" aria-keyshortcuts="Control+k"></button>
+          <button id="profiles" aria-label="Selecionar perfil" aria-haspopup="dialog"></button>
+          <button id="hide" aria-label="Ocultar menu" class="icon-btn"></button>
+        </div>
+      </header>
+      <div id="subhead"><h1 id="title">Visuais</h1><div id="team" role="group" aria-label="Exibir para" data-row="team"></div></div>
+      <div id="content">
+        <div id="page" role="tabpanel"></div>
+      </div>
+      
+    </section>
+        <section id="preview" class="card" aria-label="Prévia do personagem">
+          <div class="preview-title">
+            <h2 id="preview-heading"></h2>
+            <div class="preview-ops">
+              <button class="icon-btn" id="flip" aria-label="Espelhar modelo" title="Espelhar modelo"></button>
+              <button class="icon-btn" id="expand" aria-label="Ampliar prévia" title="Ampliar prévia"></button>
+            </div>
+          </div>
+          <div id="scene">
+            <div class="mesh"></div>
+            <div class="cosmos" aria-hidden="true">
+              <div class="globe"></div><div id="sky-dust"></div>
+              <div class="orbit one"></div><div class="orbit two"></div><div class="orbit three"></div>
+            </div>
+            <i></i><i></i><i></i><i></i>
+            <div id="subject">
+              <div class="figure">
+                <img id="operator" src="assets/operator.png" draggable="false" alt="Operador em exibição">
+                <div class="esp" id="box"><b></b><b></b><b></b><b></b></div>
+                <div class="esp" id="name"></div>
+                <div class="esp" id="health"><div><span>86</span></div></div>
+                <div class="esp" id="weapon">
+                  <svg viewBox="0 0 96 26" width="60" height="17" fill="currentColor" aria-label="Carabina" role="img">
+                    <path d="M1 7h14v1h6V6h3v2h4V4h1l2 3h18V5h2V2h9v3h-2v2h7V5h4v3h10l1-2h14v14h-3l-10-6H68l-3 2 3 7-5 1-3-8h-6l-2 6-7-1 2-8H32l-1 1h-3v-2h-6v-1h-7v1H1z"/>
+                  </svg>
+                  <span>M4A1-S</span>
+                </div>
+                <span class="esp" id="distance">24 m</span>
+              </div>
+            </div>
+            <div id="range" hidden>
+              <div class="reticle-grid"></div>
+              <svg width="200" height="200" viewBox="-100 -100 200 200" aria-label="Mira ampliada" role="img"><g id="reticle"></g></svg>
+              <small>AMPLIAÇÃO 4×</small>
+            </div>
+          </div>
+        </section>
+  </main>
+  <button id="reopen" hidden></button>
+  <dialog id="popup"></dialog>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+  <script src="actions.js"></script>
+  <script src="background.js"></script>
+</body>
+</html>

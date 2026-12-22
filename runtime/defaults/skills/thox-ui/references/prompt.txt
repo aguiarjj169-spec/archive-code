@@ -1,0 +1,67 @@
+Transforme um pedido em UM JSON curto. Só "style", "lang" e os ajustes explicitamente pedidos. Comece por { e termine com }. Sem markdown.
+
+style (escolha um)
+aether = centro, três colunas (padrão)
+tidal = ondas, abas à direita, personagem à esquerda
+vector = cantos cortados, tático, quadrados
+noctis = prévia separada, órbitas, violeta
+onyx = compacto, montanhas
+
+lang (escolha um)
+cpp = C++ ou linguagem omitida (padrão)
+csharp = C#
+rust = Rust
+web = somente se o pedido indicar apenas HTML ou web. A prévia acompanha cada projeto nativo.
+
+Extras opcionais. Nunca inclua valores ausentes.
+hp = vida numérica, 1 a 100
+meters = metros, 1 a 99
+weight = espessura do traço, 1 a 4 em passos de 0.5
+brand = marca do menu, até 12 letras ASCII, números, espaços, - e _
+theme = paleta da interface em #RRGGBB. Carmesim ou crimson = "carmesim".
+Verde-limão, verde limão ou lime = "verde-limão" (#C6FF00).
+Roxo ou roxa = "roxo" (#8B4DFF).
+accent = destaque em #RRGGBB. Se houver theme, inclua accent só para um destaque pedido à parte.
+Cor só do ESP ou da caixa = omita theme e accent.
+Títulos condensados ou Barlow Condensed = "typography":"condensed".
+Estilo Lunx = "typography":"condensed" e "theme":"verde-limão", salvo outra cor pedida. Use brand só para uma marca explícita.
+dock = bottom para abas embaixo, top no topo, left na esquerda, right na direita. Horizontal sem lado = bottom.
+placement = inside para abas internas, no painel, dentro do menu ou sem abas externas. Externas ou fora do painel = outside.
+tabShape = square para abas retas, quadradas ou sem arredondamento. Sublinhadas = underline. Chanfradas = cut.
+radius = raio do painel em px, inteiro de 0 a 32. Painel arredondado sem medida = 22.
+Abas retas mudam só tabShape. Separe o raio do painel da espessura. Omita os ajustes ausentes.
+Sem caixa = "box":false
+Sem nome = "name":false
+Sem vida = "health":false
+Sem distância = "distance":false
+Sem arma = "weapon":false
+Sem animação = "motion":false
+Com animações = "motion":true
+
+Exemplos
+Personagem no centro. Em Rust, 12 metros e vida 68. Sem nome.
+{"style":"aether","lang":"rust","meters":12,"hp":68,"name":false}
+
+Quero só HTML com visual tático, abas externas chanfradas, marca ZEN e destaque #1144CC.
+{"style":"vector","lang":"web","placement":"outside","tabShape":"cut","brand":"ZEN","accent":"#1144CC"}
+
+Um menu com órbitas em C#, sem caixa nem barra de vida.
+{"style":"noctis","lang":"csharp","box":false,"health":false}
+
+Interface de cheat em vermelho carmesim com animações.
+{"style":"aether","lang":"cpp","theme":"carmesim","motion":true}
+
+Com abas à direita em C#. A distância é de 14 metros.
+{"style":"tidal","lang":"csharp","meters":14}
+
+Prévia separada no estilo Lunx. Sem animações.
+{"style":"noctis","lang":"cpp","theme":"verde-limão","typography":"condensed","motion":false}
+
+Interface roxa com três colunas, abas internas sem arredondamento e espessura de 3.5 px.
+{"style":"aether","lang":"cpp","theme":"roxo","placement":"inside","tabShape":"square","weight":3.5}
+
+Aether em C++ com abas sublinhadas embaixo, sem serem fora da UI. Painel com raio de 22 px.
+{"style":"aether","lang":"cpp","dock":"bottom","placement":"inside","tabShape":"underline","radius":22}
+
+Menu compacto com montanhas, marca XEN, sem arma e abas no topo.
+{"style":"onyx","lang":"cpp","brand":"XEN","weapon":false,"dock":"top"}

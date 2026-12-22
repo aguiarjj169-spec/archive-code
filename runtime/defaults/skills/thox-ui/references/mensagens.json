@@ -1,0 +1,78 @@
+[
+  {
+    "role": "system",
+    "content": "Transforme um pedido em UM JSON curto. Só \"style\", \"lang\" e os ajustes explicitamente pedidos. Comece por { e termine com }. Sem markdown.\n\nstyle (escolha um)\naether = centro, três colunas (padrão)\ntidal = ondas, abas à direita, personagem à esquerda\nvector = cantos cortados, tático, quadrados\nnoctis = prévia separada, órbitas, violeta\nonyx = compacto, montanhas\n\nlang (escolha um)\ncpp = C++ ou linguagem omitida (padrão)\ncsharp = C#\nrust = Rust\nweb = somente se o pedido indicar apenas HTML ou web. A prévia acompanha cada projeto nativo.\n\nExtras opcionais. Nunca inclua valores ausentes.\nhp = vida numérica, 1 a 100\nmeters = metros, 1 a 99\nweight = espessura do traço, 1 a 4 em passos de 0.5\nbrand = marca do menu, até 12 letras ASCII, números, espaços, - e _\ntheme = paleta da interface em #RRGGBB. Carmesim ou crimson = \"carmesim\".\nVerde-limão, verde limão ou lime = \"verde-limão\" (#C6FF00).\nRoxo ou roxa = \"roxo\" (#8B4DFF).\naccent = destaque em #RRGGBB. Se houver theme, inclua accent só para um destaque pedido à parte.\nCor só do ESP ou da caixa = omita theme e accent.\nTítulos condensados ou Barlow Condensed = \"typography\":\"condensed\".\nEstilo Lunx = \"typography\":\"condensed\" e \"theme\":\"verde-limão\", salvo outra cor pedida. Use brand só para uma marca explícita.\ndock = bottom para abas embaixo, top no topo, left na esquerda, right na direita. Horizontal sem lado = bottom.\nplacement = inside para abas internas, no painel, dentro do menu ou sem abas externas. Externas ou fora do painel = outside.\ntabShape = square para abas retas, quadradas ou sem arredondamento. Sublinhadas = underline. Chanfradas = cut.\nradius = raio do painel em px, inteiro de 0 a 32. Painel arredondado sem medida = 22.\nAbas retas mudam só tabShape. Separe o raio do painel da espessura. Omita os ajustes ausentes.\nSem caixa = \"box\":false\nSem nome = \"name\":false\nSem vida = \"health\":false\nSem distância = \"distance\":false\nSem arma = \"weapon\":false\nSem animação = \"motion\":false\nCom animações = \"motion\":true"
+  },
+  {
+    "role": "user",
+    "content": "Personagem no centro. Em Rust, 12 metros e vida 68. Sem nome."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"aether\",\"lang\":\"rust\",\"meters\":12,\"hp\":68,\"name\":false}"
+  },
+  {
+    "role": "user",
+    "content": "Quero só HTML com visual tático, abas externas chanfradas, marca ZEN e destaque #1144CC."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"vector\",\"lang\":\"web\",\"placement\":\"outside\",\"tabShape\":\"cut\",\"brand\":\"ZEN\",\"accent\":\"#1144CC\"}"
+  },
+  {
+    "role": "user",
+    "content": "Um menu com órbitas em C#, sem caixa nem barra de vida."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"noctis\",\"lang\":\"csharp\",\"box\":false,\"health\":false}"
+  },
+  {
+    "role": "user",
+    "content": "Interface de cheat em vermelho carmesim com animações."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"aether\",\"lang\":\"cpp\",\"theme\":\"carmesim\",\"motion\":true}"
+  },
+  {
+    "role": "user",
+    "content": "Com abas à direita em C#. A distância é de 14 metros."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"tidal\",\"lang\":\"csharp\",\"meters\":14}"
+  },
+  {
+    "role": "user",
+    "content": "Prévia separada no estilo Lunx. Sem animações."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"noctis\",\"lang\":\"cpp\",\"theme\":\"verde-limão\",\"typography\":\"condensed\",\"motion\":false}"
+  },
+  {
+    "role": "user",
+    "content": "Interface roxa com três colunas, abas internas sem arredondamento e espessura de 3.5 px."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"aether\",\"lang\":\"cpp\",\"theme\":\"roxo\",\"placement\":\"inside\",\"tabShape\":\"square\",\"weight\":3.5}"
+  },
+  {
+    "role": "user",
+    "content": "Aether em C++ com abas sublinhadas embaixo, sem serem fora da UI. Painel com raio de 22 px."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"aether\",\"lang\":\"cpp\",\"dock\":\"bottom\",\"placement\":\"inside\",\"tabShape\":\"underline\",\"radius\":22}"
+  },
+  {
+    "role": "user",
+    "content": "Menu compacto com montanhas, marca XEN, sem arma e abas no topo."
+  },
+  {
+    "role": "assistant",
+    "content": "{\"style\":\"onyx\",\"lang\":\"cpp\",\"brand\":\"XEN\",\"weapon\":false,\"dock\":\"top\"}"
+  }
+]

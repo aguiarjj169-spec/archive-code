@@ -1,0 +1,16 @@
+pub const STYLE: usize = 0;
+pub const DOCK: usize = 0;
+pub const PLACEMENT: usize = 0; // 0 externa, 1 interna
+pub const TAB_SHAPE: usize = 0; // 0 automática, 1 reta, 2 sublinhada, 3 chanfrada
+pub const RADIUS: i32 = -1;
+pub const BRAND: &str = "AETHER";
+pub const ACCENT: u32 = 0x528AFF;
+pub const HP: u8 = 92;
+pub const METERS: u8 = 18;
+pub const BOX: bool = true;
+pub const NAME: bool = true;
+pub const HEALTH: bool = true;
+pub const WEAPON: bool = true;
+pub const DISTANCE: bool = true;
+pub const MOTION: bool = true;
+pub const WEIGHT: f32 = 2.0;

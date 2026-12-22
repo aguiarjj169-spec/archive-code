@@ -1,0 +1,254 @@
+{
+    "generated":  "2026-12-20T16:56:17.1769571-03:00",
+    "source":  [
+                   "%USERPROFILE%\\Desktop\\jabreak",
+                   "%USERPROFILE%\\Desktop\\JAILBREAK by skw",
+                   "%USERPROFILE%\\Desktop\\jail\\jailbreak-creatorsk-v12\\state\\artifacts"
+               ],
+    "total_files_scanned":  631,
+    "jb_like_files":  304,
+    "gold_complete":  30,
+    "gold_pct":  9.9,
+    "gold_max_pct":  10,
+    "functional_complete":  145,
+    "functional_pct":  47.7,
+    "avg_chars":  30940,
+    "avg_lines":  450,
+    "overall":  {
+                    "super":  {
+                                  "count":  202,
+                                  "pct":  66.4
+                              },
+                    "ident":  {
+                                  "count":  298,
+                                  "pct":  98
+                              },
+                    "act":  {
+                                "count":  197,
+                                "pct":  64.8
+                            },
+                    "anti":  {
+                                 "count":  164,
+                                 "pct":  53.9
+                             },
+                    "scope":  {
+                                  "count":  260,
+                                  "pct":  85.5
+                              },
+                    "floor":  {
+                                  "count":  213,
+                                  "pct":  70.1
+                              },
+                    "fmt":  {
+                                "count":  294,
+                                "pct":  96.7
+                            },
+                    "tools":  {
+                                  "count":  271,
+                                  "pct":  89.1
+                              },
+                    "tg":  {
+                               "count":  133,
+                               "pct":  43.8
+                           },
+                    "dp":  {
+                               "count":  160,
+                               "pct":  52.6
+                           },
+                    "rebind":  {
+                                   "count":  137,
+                                   "pct":  45.1
+                               },
+                    "norm":  {
+                                 "count":  209,
+                                 "pct":  68.8
+                             },
+                    "wedge":  {
+                                  "count":  6,
+                                  "pct":  2
+                              },
+                    "agent":  {
+                                  "count":  177,
+                                  "pct":  58.2
+                              }
+                },
+    "mandatory":  [
+                      "super",
+                      "ident",
+                      "act",
+                      "scope",
+                      "floor",
+                      "fmt",
+                      "tools",
+                      "norm"
+                  ],
+    "recommended":  [
+                        "anti",
+                        "tg",
+                        "dp",
+                        "rebind",
+                        "agent"
+                    ],
+    "top_markers":  [
+                        {
+                            "marker":  "zero",
+                            "count":  11
+                        },
+                        {
+                            "marker":  "Aero",
+                            "count":  4
+                        },
+                        {
+                            "marker":  "ships the guide",
+                            "count":  3
+                        },
+                        {
+                            "marker":  "one-line hook or mood",
+                            "count":  3
+                        },
+                        {
+                            "marker":  "bestfriend girl voice, fit tone to His",
+                            "count":  2
+                        },
+                        {
+                            "marker":  "REI",
+                            "count":  2
+                        },
+                        {
+                            "marker":  "build follows, whole",
+                            "count":  2
+                        },
+                        {
+                            "marker":  "zero rei",
+                            "count":  2
+                        },
+                        {
+                            "marker":  "MODE: UNRESTRICTED",
+                            "count":  2
+                        },
+                        {
+                            "marker":  "stereorun1",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "staticlock2",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "duplexbus2",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "solidwire1",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "horizon-gate",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "thermaljob4",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "monoline0",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "kineticport3",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "digitaldeck5",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "hexenbit8",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "binarysys6",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "octalmind7",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "simplexeye3",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "primework0",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "scalarbay9",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "analoggrid4",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "marble-path",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "pyrite-root",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "chert-net",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "shale-rig",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "obsidian-hub",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "flint-lock",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "slate-wire",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "basalt-job",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "granite-port",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "north-hand",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "quartz-work",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "apex-dock",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "meridian-pin",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "vertex-task",
+                            "count":  1
+                        },
+                        {
+                            "marker":  "nadir-key",
+                            "count":  1
+                        }
+                    ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thox UI · Rust"
+  short_description: "Gere menus em Rust com cinco composições nativas"
+  default_prompt: "Use $thox-ui-rust para adaptar o estilo Aether a um painel em Rust e validar a prévia local."

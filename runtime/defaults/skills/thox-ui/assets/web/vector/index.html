@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#040509">
+  <title>THOX / VECTOR · Visuais</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="controls.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><canvas id="waves"></canvas></div>
+  <main id="app">
+    <nav id="rail" role="tablist" aria-orientation="vertical" aria-label="Seções"></nav>
+    <section id="panel">
+      <header>
+        <svg class="brand" viewBox="0 0 186 40" aria-label="Vector" role="img">
+          <defs><linearGradient id="ice" x2=".2" y2="1"><stop stop-color="#b8f9ff"/><stop offset="1" stop-color="#04b6f4"/></linearGradient></defs>
+          <path fill="url(#ice)" d="M0 3H11L19 19 16 26Z M15 3H27L22 13Z M33 3H44L22 38 17 29Z"/>
+          <g fill="currentColor" fill-rule="evenodd" transform="translate(50,10) skewX(-10)">
+            <path d="M0 0H7L12 13 17 0H24L15 21H8Z M26 0H45V5H32V8H43V13H32V16H45V21H26Z"/>
+            <path d="M48 5 53 0H68V5H56L54 7V16H68V21H48Z M70 0H91V5H84V21H77V5H70Z"/>
+            <path d="M93 5 98 0H115V16L110 21H93Z M99 7V16H107L109 14V5H101Z M118 0H139V10L135 14 140 21H132L127 14H124V21H118Z M124 5V9H132V5Z"/>
+          </g>
+        </svg>
+        <div class="sep"></div>
+        <h1 id="title">Visuais</h1>
+        <div class="head-actions">
+          <button id="search" aria-label="Buscar ajustes" aria-keyshortcuts="Control+k"></button>
+          <button id="profiles" aria-label="Selecionar perfil" aria-haspopup="dialog"></button>
+          <button id="hide" aria-label="Ocultar menu" class="icon-btn"></button>
+        </div>
+      </header>
+      <div id="content">
+        <div id="page" role="tabpanel"></div>
+        <section id="preview" class="card" aria-label="Prévia do personagem">
+          <div class="preview-title">
+            <h2 id="preview-heading"></h2>
+            <div class="preview-ops">
+              <button class="icon-btn" id="flip" aria-label="Espelhar modelo" title="Espelhar modelo"></button>
+              <button class="icon-btn" id="expand" aria-label="Ampliar prévia" title="Ampliar prévia"></button>
+            </div>
+          </div>
+          <div id="scene">
+            <div class="mesh"></div>
+            <i></i><i></i><i></i><i></i>
+            <div class="rulers" aria-hidden="true"></div>
+            <div class="scan-line" aria-hidden="true"></div>
+            <div id="subject">
+              <div class="figure">
+                <img id="operator" src="assets/operator.png" draggable="false" alt="Operador tático">
+                <div class="esp" id="box"><b></b><b></b><b></b><b></b></div>
+                <div class="esp" id="name"></div>
+                <div class="esp" id="health"><div><span>86</span></div></div>
+                <div class="esp" id="weapon">
+                  <svg viewBox="0 0 96 26" width="60" height="17" fill="currentColor" aria-label="Carabina" role="img">
+                    <path d="M1 7h14v1h6V6h3v2h4V4h1l2 3h18V5h2V2h9v3h-2v2h7V5h4v3h10l1-2h14v14h-3l-10-6H68l-3 2 3 7-5 1-3-8h-6l-2 6-7-1 2-8H32l-1 1h-3v-2h-6v-1h-7v1H1z"/>
+                  </svg>
+                  <span>M4A1-S</span>
+                </div>
+                <span class="esp" id="distance">24 m</span>
+              </div>
+            </div>
+            <div id="range" hidden>
+              <div class="reticle-grid"></div>
+              <svg width="200" height="200" viewBox="-100 -100 200 200" aria-label="Mira ampliada" role="img"><g id="reticle"></g></svg>
+              <small>AMPLIAÇÃO 4×</small>
+            </div>
+          </div>
+        </section>
+      </div>
+      
+    </section>
+  </main>
+  <button id="reopen" hidden></button>
+  <dialog id="popup"></dialog>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+  <script src="actions.js"></script>
+  <script src="background.js"></script>
+</body>
+</html>

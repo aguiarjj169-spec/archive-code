@@ -1,0 +1,22 @@
+/* Identidade Lunx em seis abas. Preserve o contraste dos painéis nas cinco grades. */
+:root{--blue:#c6ff00;--ink:#091005}
+body{background:#050704}
+.sky{background:radial-gradient(ellipse at 50% 42%,#122008,#050704 72%)}
+.sky canvas{opacity:.7}
+#app #panel{background:linear-gradient(120deg,#14200c 0%,#0a1008 31%,#080e07 85%);border-color:#c6ff0038}
+#app[data-design=aether] #rail{background:linear-gradient(160deg,#142108,#090c06);border-color:#c6ff0038}
+#app header{background:linear-gradient(132deg,#21340c35,#14200c15 70%,transparent)}
+#app .card:not(#preview){background:linear-gradient(162deg,#111909,#0b1008 75%);border-color:#c6ff002b}
+#app .row{color:#dfebc7}
+#app h2{color:#edffbd}
+#app .row+.row{border-color:#d8ffa40d}
+#app[data-design=aether] #preview{background:linear-gradient(160deg,#14200d,#090f08 82%);border-color:#c6ff003b}
+#app[data-design=aether] #scene:before{opacity:.64}
+#app #rail .tab:not([aria-selected=true]){color:#a5b885}
+#app .switch[aria-checked=true] svg,#app .subnav button[aria-pressed=true],#app .subnav button[aria-pressed=true] svg,#app:is([data-dock=top],[data-dock=bottom]) #rail .tab[aria-selected=true] .horizontal-name{color:var(--on-active)!important}
+#app .subnav button[aria-pressed=true]{background:#c6ff00}
+#app[data-design=noctis] #rail .tab[aria-selected=true]{color:#091005}
+#app [data-color],#app .row .pick{border-color:#c6ff0026}
+#app #profiles{background:#1b260e;border-color:#c6ff002d}
+#app #preview .icon-btn{color:#b1c393}
+#app #preview .icon-btn:hover{color:#f4ffd2}

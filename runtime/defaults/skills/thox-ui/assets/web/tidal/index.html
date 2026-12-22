@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#01050b">
+  <title>TIDAL · Visuais</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="controls.css">
+</head>
+<body>
+  <div class="sky" aria-hidden="true"><canvas id="waves"></canvas></div>
+  <main id="app">
+    <nav id="rail" role="tablist" aria-orientation="vertical" aria-label="Seções"></nav>
+    <section id="panel">
+      <header>
+        <svg viewBox="0 0 172 44" class="brand" role="img" aria-label="Tidal">
+          <defs>
+            <linearGradient id="swell" x1=".13" x2=".73" y1="0" y2="1">
+              <stop stop-color="#d4ffff"/><stop offset=".28" stop-color="#39f3ff"/><stop offset=".65" stop-color="#009dff"/><stop offset="1" stop-color="#0553ef"/>
+            </linearGradient>
+          </defs>
+          <g fill="url(#swell)">
+            <path d="M1 33C11 34 12 8 29 4Q41 1 48 12C33 5 30 28 14 33Q7 35 1 33Z"/>
+            <path d="M4 37C28 38 32 13 42 14Q54 15 49 28C47 19 41 25 36 31Q21 48 4 37Z"/>
+            <path d="M34 39Q44 26 52 32Q43 32 34 39Z"/>
+          </g>
+          <g fill="#f6fbff" transform="translate(65 13) skewX(-11)">
+            <path d="M0 0H21V4H13V19H8V4H0ZM25 0H30V19H25Z"/>
+            <path d="M35 0H48Q56 0 56 8V11Q56 19 48 19H35ZM40 4V15H47Q51 15 51 11V8Q51 4 47 4Z" fill-rule="evenodd"/>
+            <path d="M58 19 67 0H74L83 19H77L75 15H66L64 19ZM68 11H73L70.5 5Z" fill-rule="evenodd"/>
+            <path d="M87 0H92V15H106V19H87Z"/>
+          </g>
+        </svg>
+        <div class="sep"></div>
+        <h1 id="title">Visuais</h1>
+        <div class="head-actions">
+          <button id="search" aria-label="Buscar ajustes" aria-keyshortcuts="Control+k"></button>
+          <button id="profiles" aria-label="Selecionar perfil" aria-haspopup="dialog"></button>
+          <button id="hide" aria-label="Ocultar menu" class="icon-btn"></button>
+        </div>
+      </header>
+      <div id="content">
+        <div id="page" role="tabpanel"></div>
+        <section id="preview" class="card" aria-label="Prévia do personagem">
+          <div class="preview-title">
+            <h2 id="preview-heading"></h2>
+            <div class="preview-ops">
+              <button class="icon-btn" id="flip" aria-label="Espelhar modelo" title="Espelhar modelo"></button>
+              <button class="icon-btn" id="expand" aria-label="Ampliar prévia" title="Ampliar prévia"></button>
+            </div>
+          </div>
+          <div id="scene">
+            <div class="mesh"></div>
+            <svg id="current" viewBox="0 0 440 500" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="depth" aria-hidden="true"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span></div>
+            <i></i><i></i><i></i><i></i>
+            <div id="subject">
+              <div class="figure">
+                <img id="operator" src="assets/operator.png" draggable="false" alt="Operador de uniforme escuro e óculos azuis">
+                <div class="esp" id="box"><b></b><b></b><b></b><b></b></div>
+                <div class="esp" id="name"></div>
+                <div class="esp" id="health"><div><span>86</span></div></div>
+                <div class="esp" id="weapon">
+                  <svg viewBox="0 0 96 26" width="60" height="17" fill="currentColor" aria-label="Carabina" role="img">
+                    <path d="M1 7h14v1h6V6h3v2h4V4h1l2 3h18V5h2V2h9v3h-2v2h7V5h4v3h10l1-2h14v14h-3l-10-6H68l-3 2 3 7-5 1-3-8h-6l-2 6-7-1 2-8H32l-1 1h-3v-2h-6v-1h-7v1H1z"/>
+                  </svg>
+                  <span>M4A1-S</span>
+                </div>
+                <span class="esp" id="armor">100</span>
+                <span class="esp" id="ammo">20 / 20</span>
+                <span class="esp" id="distance">24 m</span>
+              </div>
+            </div>
+            <div id="range" hidden>
+              <div class="reticle-grid"></div>
+              <svg width="200" height="200" viewBox="-100 -100 200 200" aria-label="Mira ampliada" role="img"><g id="reticle"></g></svg>
+              <small>AMPLIAÇÃO 4×</small>
+            </div>
+          </div>
+        </section>
+      </div>
+      
+    </section>
+  </main>
+  <button id="reopen" hidden></button>
+  <dialog id="popup"></dialog>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+  <script src="actions.js"></script>
+  <script src="background.js"></script>
+</body>
+</html>

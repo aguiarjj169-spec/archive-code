@@ -1,0 +1,10 @@
+{
+  "style": "vector",
+  "brand": "VECTOR",
+  "theme": "#15BDDA",
+  "dock": "bottom",
+  "placement": "inside",
+  "tabShape": "cut",
+  "radius": 0,
+  "motion": true
+}

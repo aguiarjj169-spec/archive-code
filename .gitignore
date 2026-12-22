@@ -1,0 +1,5 @@
+# Instalador (566 MB): vai como asset de Release, nao no historico do git.
+/ArchiveCode-Setup.exe
+
+# Logs e sobras locais
+*.log

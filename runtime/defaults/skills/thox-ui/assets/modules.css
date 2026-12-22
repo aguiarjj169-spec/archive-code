@@ -1,0 +1,45 @@
+/* Uma superfície para a seleção e uma única animação de posição. */
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .tab,
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .tab:hover{
+  background:transparent!important;box-shadow:none;transition:color var(--quick)
+}
+#app #rail .tab:hover:not([aria-selected=true]) svg{color:var(--blue);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--blue) 42%,transparent))}
+#app #rail .tab:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#app #rail .indicator{pointer-events:none}
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .indicator{
+  transition-property:transform;transition-timing-function:cubic-bezier(.2,.8,.22,1)
+}
+#app[data-design=aether] #rail .tab:is(:hover,:focus-visible) span{pointer-events:none}
+#app .demo-layer{inset:0;width:100%;height:100%;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;overflow:visible;filter:drop-shadow(0 1px 1px #000b);pointer-events:none}
+#app .demo-layer:not(.off){opacity:var(--alpha,1)}
+#app .demo-layer.off{opacity:0}
+#app #fov-ring{position:absolute;z-index:1;pointer-events:none;aspect-ratio:1;left:50%;top:50%;transform:translate(-50%,-50%);border:1.5px solid currentColor;border-radius:50%;background:color-mix(in srgb,currentColor var(--fov-fill),transparent);box-shadow:0 0 26px color-mix(in srgb,currentColor 14%,transparent);transition:background-color var(--quick)}
+#app #range svg{position:relative;z-index:2}
+#fov-ring i{position:absolute;inset:-5px 50% auto;width:1px;height:9px;background:currentColor}
+#fov-ring i:nth-child(2){inset:auto 50% -5px}
+#fov-ring i:nth-child(3){inset:50% -5px auto auto;width:9px;height:1px}
+#fov-ring i:nth-child(4){inset:50% auto auto -5px;width:9px;height:1px}
+#demo-sweep,#demo-pulse{position:absolute;pointer-events:none}
+#demo-sweep{inset:50% -6% auto;background:linear-gradient(90deg,transparent,currentColor 18%,currentColor 82%,transparent);box-shadow:0 0 14px currentColor;animation:demo-sweep 2.5s ease-in-out infinite alternate}
+#demo-pulse{inset:0;border:1px solid currentColor;opacity:var(--intensity);animation:demo-pulse 1.65s ease-out infinite}
+@keyframes demo-sweep{from{top:1%}to{top:99%}}
+@keyframes demo-pulse{from{opacity:var(--intensity);transform:scale(.96)}to{opacity:0;transform:scale(1.2)}}
+@media(max-width:675px){
+  #app:is([data-dock=bottom],[data-dock=top]) #rail .tab .horizontal-name{display:none}
+  #app[data-design=aether] #rail .tab span{display:none}
+  #app #rail .tab:is(:hover,:focus-visible) span:not(.horizontal-name){pointer-events:none}
+}
+@media(max-height:500px){#app #rail{margin-top:0;position:relative;top:0}}
+@media(prefers-reduced-motion:reduce){#app *,#app *::before,#app *::after{transition:none!important;animation:none!important}}
+
+/* Deixe os indicadores e o recorte livres de elementos de cenário. */
+#app #scene::before,#app .cosmos,#app .plinth,#app .scenery,#app .arcs{display:none!important}
+#app #scene{--grid:.28;--glow:0;overflow:hidden}
+#app #scene .mesh{opacity:.26}
+#app #preview{background:linear-gradient(175deg,color-mix(in srgb,var(--blue) 4%,#101415),#090c0e)}
+#app #operator{filter:none}
+#app #hide{display:inline-flex;align-items:center;justify-content:center;width:30px;height:32px;margin:0;padding:0;border:none;border-radius:7px;color:inherit}
+#app #hide:hover{background:#ffffff10;color:var(--blue)}
+#app:is([data-design=tidal],[data-design=onyx]) #page{padding-bottom:18px}
+@media(max-width:660px){#app .head-actions{gap:4px}#app #hide{width:23px}#app header{gap:8px}}
+@media(max-width:435px){#app header h1,#app header .sep{display:none}}

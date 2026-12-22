@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thox UI · Composição"
+  short_description: "Redesenhe abas, proporções, cantos e grupos"
+  default_prompt: "Use $thox-ui-layout para criar um menu de abas internas no topo com seleção sublinhada, cantos retos nas abas e raio de 18 px no painel."

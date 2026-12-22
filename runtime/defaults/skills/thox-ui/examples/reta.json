@@ -1,0 +1,10 @@
+{
+  "style": "aether",
+  "brand": "AETHER",
+  "theme": "#538DFF",
+  "dock": "left",
+  "placement": "inside",
+  "tabShape": "square",
+  "radius": 10,
+  "motion": true
+}

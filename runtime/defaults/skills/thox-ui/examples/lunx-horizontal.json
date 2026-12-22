@@ -1,0 +1,11 @@
+{
+  "style": "onyx",
+  "lang": "cpp",
+  "brand": "Lunx",
+  "theme": "verde-limão",
+  "typography": "condensed",
+  "radius": 22,
+  "hp": 87,
+  "meters": 24,
+  "dock": "bottom"
+}

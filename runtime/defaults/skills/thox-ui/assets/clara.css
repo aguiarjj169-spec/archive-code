@@ -1,0 +1,15 @@
+#app{--strong:ACCENT;--on-active:#091005}
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .indicator{
+  background:linear-gradient(135deg,color-mix(in srgb,ACCENT 72%,white),ACCENT 54%,color-mix(in srgb,ACCENT 78%,black));border-color:color-mix(in srgb,ACCENT 84%,white);box-shadow:0 0 21px color-mix(in srgb,ACCENT 32%,transparent)
+}
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .tab[aria-selected=true],
+#app:is([data-design=aether],[data-design=tidal],[data-dock=bottom],[data-dock=top]) #rail .tab[aria-selected=true] svg{
+  color:var(--on-active)!important;filter:none;text-shadow:none
+}
+#app #rail[data-travel] .tab[aria-selected=true] svg{color:#fff!important;filter:drop-shadow(0 1px 1px #000)}
+#app .switch[aria-checked=true],#app [data-t][aria-pressed=true]{
+  background:linear-gradient(120deg,color-mix(in srgb,ACCENT 75%,white),ACCENT)!important;box-shadow:0 0 15px color-mix(in srgb,ACCENT 20%,transparent);border-color:transparent;color:var(--on-active)
+}
+#app .switch[aria-checked=true]:after{background:var(--on-active)}
+#app .live{background:ACCENT}
+#app output,#app[data-view] output,#app .card-title h2 svg{color:ACCENT}

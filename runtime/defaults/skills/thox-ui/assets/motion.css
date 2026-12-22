@@ -1,0 +1,12 @@
+/* Feedback de teclado. O contorno entra pronto. Só a distância varia. */
+:root{--focus-in:180ms;--arrive:450ms}
+#app{animation-duration:var(--arrive)}
+@keyframes thox-focus{from{outline-offset:7px}to{outline-offset:3px}}
+#app :is(.tab,.switch,.swatch,.pick):is(:focus-visible,.demo-focus) {
+    outline:2px solid var(--blue);
+    outline-offset:3px;
+    animation:thox-focus var(--focus-in) var(--ease) both;
+}
+@media(prefers-reduced-motion:reduce){
+    *,*::after,*::before,::backdrop{transition:none!important;animation:none!important}
+}

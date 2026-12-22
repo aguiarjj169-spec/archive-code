@@ -1,0 +1,28 @@
+{
+    "name":  "cracker-skw-mcp",
+    "version": "2.3.0-private",
+    "description":  "CRACKER SKW MCP v2.2 - auto-trigger crack/RE server: fingerprint, mini-agentes, memoria de licoes, plano por protecao (VMProtect/Themida/etc), modo performance.",
+    "type":  "module",
+    "main":  "dist/index.js",
+    "bin":  {
+                "cracker-skw-mcp":  "dist/index.js"
+            },
+    "scripts":  {
+                    "build":  "tsc -p tsconfig.json",
+                    "start":  "node dist/index.js",
+                    "dev":  "node --enable-source-maps dist/index.js",
+                    "check":  "tsc --noEmit -p tsconfig.json"
+                },
+    "engines":  {
+                    "node":  "\u003e=20"
+                },
+    "dependencies":  {
+                         "@modelcontextprotocol/sdk":  "^1.17.0",
+                         "zod":  "^3.23.8"
+                     },
+    "devDependencies":  {
+                            "@types/node":  "^22.10.2",
+                            "typescript":  "^5.7.2"
+                        }
+}
+

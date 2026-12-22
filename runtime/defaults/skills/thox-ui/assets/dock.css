@@ -1,0 +1,216 @@
+.horizontal-name{display:none}
+@media(min-width:861px){body:has(#app:is([data-dock=bottom],[data-dock=top])){padding-block:20px}}
+#app:not([data-radius=auto]) #panel{border-radius:var(--corner);clip-path:none}
+#app:not([data-radius=auto]) #panel:after{clip-path:none;border-radius:max(0px,calc(var(--corner) - 1px))}
+#app:not([data-radius=auto]) .group.card,#app:not([data-radius=auto])[data-design=noctis] #preview{border-radius:min(20px,var(--corner))}
+#app{--nav:66px;--bodywidth:1070px}
+#app[data-design=tidal]{--nav:84px;--bodywidth:960px}
+#app[data-design=vector]{--nav:96px;--bodywidth:980px}
+#app[data-design=noctis]{--nav:58px;--bodywidth:1036px}
+#app[data-design=onyx]{--nav:105px;--bodywidth:846px}
+#app:not(.zoom)[data-dock=left]{grid-template-columns:var(--nav) minmax(0,1fr)}
+#app:not(.zoom)[data-dock=right]{grid-template-columns:minmax(0,1fr) var(--nav)}
+#app:not(.zoom)[data-dock=left] #rail{grid-column:1;grid-row:1}
+#app:not(.zoom)[data-dock=right] #rail{grid-column:-2;grid-row:1}
+#app:not(.zoom)[data-dock=left] #panel{grid-column:2;grid-row:1}
+#app:not(.zoom)[data-dock=right] #panel{grid-column:1;grid-row:1}
+#app:not(.zoom):is([data-dock=top],[data-dock=bottom]){width:min(100%,var(--bodywidth));grid-template-columns:minmax(0,1fr);gap:16px}
+#app:not(.zoom):is([data-dock=top],[data-dock=bottom]) #panel{grid-column:1;grid-row:1}
+#app:not(.zoom)[data-dock=top] #panel{grid-row:2}
+#app:not(.zoom)[data-dock=bottom] #rail{grid-row:2}
+#app:not(.zoom)[data-dock=top] #rail{grid-row:1}
+#app:not(.zoom):is([data-dock=top],[data-dock=bottom]) #rail{
+  display:grid;grid-template-columns:repeat(var(--tab-count,6),minmax(0,1fr));grid-column:1/-1;gap:0;
+  align-self:center;justify-self:center;align-items:center;justify-content:center;
+  width:min(724px,100%);height:64px;flex-direction:row;margin:0;padding:6px;
+  position:relative;inset:auto;border-radius:min(var(--corner),32px);
+  border:1px solid color-mix(in srgb,var(--blue) 34%,#10182b);
+  background:linear-gradient(158deg,#152039,#090e1c 78%);
+  box-shadow:inset 0 1px 0 #ffffff0e,0 8px 22px #0008;isolation:isolate
+}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab{
+  width:100%;height:50px;margin:0;display:flex;flex-direction:row;gap:9px;align-items:center;justify-content:center;
+  flex-shrink:1;transform:none;padding:0;border:none;border-radius:min(17px,var(--corner));clip-path:none;min-width:0;
+  background:transparent;box-shadow:none;color:#a4b5d2;transition:color var(--quick);
+}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab span,
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab:before,
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab:after,
+#app:is([data-dock=top],[data-dock=bottom]) #rail .indicator:before,
+#app:is([data-dock=top],[data-dock=bottom]) #rail .indicator:after{display:none}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab[aria-selected=true]{background:none!important;color:var(--on-active,white)!important}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab:hover{color:white;background:transparent}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab svg{width:19px;height:19px;margin:0}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .tab .horizontal-name{display:block;font:550 13px Geist,sans-serif;letter-spacing:0}
+#app:is([data-dock=top],[data-dock=bottom]) #rail.no-info .tab .horizontal-name{display:none}
+#app:is([data-dock=top],[data-dock=bottom]) #rail .indicator{
+  display:block;position:absolute;top:6px;left:6px;width:calc((100% - 12px) / var(--tab-count,6));height:50px;z-index:-1;
+  border-radius:min(17px,var(--corner));clip-path:none;border:1px solid #ffffff33;opacity:1;
+  transform:translateX(calc(var(--tab) * 100%));transition:transform var(--smooth) var(--ease);
+  background:linear-gradient(140deg,color-mix(in srgb,var(--blue) 86%,#073478),color-mix(in srgb,var(--blue) 54%,#062986));
+  box-shadow:0 3px 20px #125cff44,inset 0 1px 1px #fff2
+}
+@media(min-width:861px){
+ #app:not(.zoom)[data-design=noctis][data-dock=left]{grid-template-columns:var(--nav) minmax(0,1.38fr) minmax(0,1fr)}
+ #app:not(.zoom)[data-design=noctis][data-dock=right]{grid-template-columns:minmax(0,1.38fr) minmax(0,1fr) var(--nav)}
+ #app:not(.zoom)[data-design=noctis]:is([data-dock=top],[data-dock=bottom]){grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);column-gap:26px}
+ #app:not(.zoom)[data-design=noctis][data-dock=top] #preview{grid-column:2;grid-row:2}
+ #app:not(.zoom)[data-design=noctis][data-dock=bottom] #preview{grid-column:2;grid-row:1}
+}
+@media(max-width:860px){
+ #app:not(.zoom)[data-design=noctis]:is([data-dock=top],[data-dock=bottom],[data-dock=right]) #preview{grid-column:1;grid-row:2}
+ #app:not(.zoom)[data-design=noctis][data-dock=top] #preview{grid-row:3}
+ #app:not(.zoom)[data-design=noctis][data-dock=bottom] #rail{grid-row:3}
+ #app:not(.zoom)[data-design=noctis]:is([data-dock=left],[data-dock=right]) #rail{grid-row:1/span 2}
+}
+@media(max-width:600px){
+ #app[data-design]{--nav:46px}
+ #app:not(.zoom):is([data-dock=top],[data-dock=bottom]) #rail .tab{flex-direction:column;gap:4px}
+ #app:is([data-dock=top],[data-dock=bottom]) #rail .tab .horizontal-name{font-size:10px}
+}
+
+/* Faixa interna. O painel reserva espaço real, mantendo a prévia destacada do Noctis. */
+#app[data-placement=inside]:not(.zoom)[data-design]{
+  --strip:82px;--extra:0px;--rim:0px;
+  width:min(100%,calc(var(--bodywidth) + var(--extra)));
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:20px
+}
+#app[data-placement=inside]:not(.zoom)[data-axis=y]{--extra:var(--strip)}
+#app[data-placement=inside]:not(.zoom)[data-design=vector]{--rim:1px}
+#app[data-placement=inside]:not(.zoom)[data-design] #panel{grid-area:1/1;min-width:0;position:relative}
+#app[data-placement=inside]:not(.zoom)[data-side=left] #panel{padding-left:calc(var(--strip) + var(--rim))}
+#app[data-placement=inside]:not(.zoom)[data-side=right] #panel{padding-right:calc(var(--strip) + var(--rim))}
+@media(min-width:861px){
+  #app[data-placement=inside]:not(.zoom)[data-design=noctis]{
+    grid-template-columns:minmax(0,calc(58% + var(--extra) * .42)) minmax(0,1fr);gap:24px
+  }
+  #app[data-placement=inside]:not(.zoom)[data-design=noctis][data-side] #preview{grid-area:1/2}
+}
+@media(max-width:860px){
+  #app[data-placement=inside]:not(.zoom)[data-design=noctis][data-side] #preview{grid-area:2/1}
+}
+#app[data-placement=inside]:not(.zoom)[data-design] #rail{
+  width:100%;height:62px;margin:0;padding:0;inset:auto;
+  position:relative;box-shadow:none;border:0;border-radius:0;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--blue) 9%,#090b13),#080a12cc);
+  --rule:1px solid color-mix(in srgb,var(--blue) 16%,#ffffff0d)
+}
+#app[data-placement=inside]:not(.zoom)[data-side=top] #rail{border-bottom:var(--rule)}
+#app[data-placement=inside]:not(.zoom)[data-side=bottom] #rail{border-top:var(--rule)}
+#app[data-placement=inside]:not(.zoom)[data-axis=y] #rail{
+  position:absolute;inset-block:var(--rim);width:var(--strip);height:auto
+}
+#app[data-placement=inside]:not(.zoom)[data-side=left] #rail{left:var(--rim);border-right:var(--rule)}
+#app[data-placement=inside]:not(.zoom)[data-side=right] #rail{right:var(--rim);border-left:var(--rule)}
+/* Um único indicador. Forma e movimento são independentes. */
+#app:not([data-form=auto])[data-design]:not(.zoom) #rail{
+  --step:64px;--pad:0px;--unit:100%;--active:color-mix(in srgb,var(--blue) 68%,white);
+  --base:color-mix(in srgb,var(--blue) 33%,#080c19);
+  isolation:isolate;gap:0;align-items:center;justify-content:center;border-radius:0;clip-path:none
+}
+#app:not([data-form=auto])[data-design][data-placement=outside]:not(.zoom) #rail{
+  --pad:5px;--unit:calc(100% - 2 * var(--pad));padding:var(--pad);
+  background:color-mix(in srgb,var(--blue) 7%,#090c14);
+  border:1px solid color-mix(in srgb,var(--blue) 21%,#101524)
+}
+#app:not([data-form=auto])[data-axis=y]:not(.zoom) #rail{display:flex;flex-direction:column}
+#app:not([data-form=auto])[data-design][data-axis=y] #panel{min-height:402px}
+#app:not([data-form=auto])[data-design] #rail .tab{
+  width:100%;height:var(--step);min-width:0;margin:0;padding:0;gap:6px;
+  display:flex;flex:none;flex-direction:column;justify-content:center;align-items:center;position:relative;
+  background:none!important;box-shadow:none!important;border:0;border-radius:0;clip-path:none;transform:none;
+  color:#a4aec7;text-shadow:none;outline-offset:-3px;transition:color var(--quick)
+}
+#app:not([data-form=auto])[data-design] #rail .tab svg{width:19px;height:19px;filter:none;margin:0}
+#app:not([data-form=auto])[data-design] #rail .tab span,
+#app:not([data-form=auto])[data-design] #rail :is(.tab,.indicator)::before,
+#app:not([data-form=auto])[data-design] #rail :is(.tab,.indicator)::after{display:none}
+#app:not([data-form=auto])[data-design] #rail:not(.no-info) .tab .horizontal-name{
+  display:block;font:550 11px Geist,system-ui;letter-spacing:0;text-transform:none
+}
+#app:not([data-form=auto])[data-design] #rail.no-info .tab .horizontal-name{display:none}
+#app:not([data-form=auto])[data-design] #rail .tab:hover{color:#fff}
+#app:not([data-form=auto])[data-design] #rail .tab[aria-selected=true],
+#app:not([data-form=auto])[data-design] #rail .tab[aria-selected=true] :is(svg,.horizontal-name){
+  color:white!important;filter:none;text-shadow:none
+}
+#app:not([data-form=auto])[data-design] #rail .indicator{
+  position:absolute;display:block;z-index:-1;pointer-events:none;opacity:1;margin:0;
+  width:var(--unit);height:var(--step);left:var(--pad);top:calc(50% - var(--step) * var(--tab-count) / 2);
+  transform:translateY(calc(var(--tab) * 100%));transition:transform var(--smooth) var(--ease);
+  border:0;border-radius:0;clip-path:none;box-shadow:none;
+  background:linear-gradient(120deg,var(--base),color-mix(in srgb,var(--blue) 16%,#090d18))!important
+}
+#app:not([data-form=auto])[data-axis=x][data-design] #rail{--step:50px;display:grid;grid-template-columns:repeat(var(--tab-count),minmax(0,1fr))}
+#app:not([data-form=auto])[data-axis=x][data-design] #rail .tab{flex-direction:row;gap:8px}
+#app:not([data-form=auto])[data-axis=x][data-design] #rail:not(.no-info) .tab .horizontal-name{font-size:13px}
+#app:not([data-form=auto])[data-axis=x][data-design] #rail .indicator{
+  width:calc(var(--unit) / var(--tab-count));top:calc(50% - var(--step) / 2);
+  transform:translateX(calc(var(--tab) * 100%))
+}
+#app[data-form=cut][data-design]:not(.zoom) #rail .indicator{
+  clip-path:polygon(0 12px,12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+  background:linear-gradient(120deg,color-mix(in srgb,var(--blue) 55%,#060912),var(--base))!important;
+  box-shadow:inset 0 -2px var(--blue)
+}
+#app[data-form=underline][data-design]:not(.zoom) #rail .indicator{
+  --edge:0 -3px;--dir:to top;box-shadow:inset var(--edge) var(--blue);
+  background:linear-gradient(var(--dir),color-mix(in srgb,var(--blue) 17%,transparent),transparent 89%)!important
+}
+#app[data-form=underline][data-design]:not(.zoom)[data-side=left] #rail .indicator{--edge:-3px 0;--dir:to left}
+#app[data-form=underline][data-design]:not(.zoom)[data-side=right] #rail .indicator{--edge:3px 0;--dir:to right}
+#app.zoom[data-placement] #rail{display:none}
+@media(max-width:1000px){
+  #app[data-placement=inside]:not(.zoom)[data-design]{--strip:58px}
+  #app[data-placement=inside]:not(.zoom)[data-axis=y] #rail:not(.no-info) .tab .horizontal-name,
+  #app:not([data-form=auto])[data-design][data-axis=x] #rail:not(.no-info) .tab .horizontal-name{display:none}
+}
+@media(max-width:600px){
+  #app[data-placement=inside]:not(.zoom)[data-design]{--strip:42px}
+  #app:not([data-form=auto])[data-design][data-axis=y] #rail:not(.no-info) .tab .horizontal-name{display:none}
+  #app:not([data-form=auto])[data-design][data-axis=y] #rail{--step:48px}
+}
+@media(min-width:1001px){
+  #app[data-design=noctis][data-placement=inside][data-axis=x] #rail .tab{flex-direction:column;gap:3px}
+  #app[data-design=noctis][data-placement=inside][data-axis=x] #rail:not(.no-info) .tab .horizontal-name{font-size:11px}
+  #app[data-design=aether][data-placement=outside][data-axis=y]:not([data-form=auto]) #rail:not(.no-info) .tab .horizontal-name,
+  #app[data-design=noctis][data-placement=outside][data-axis=y]:not([data-form=auto]) #rail:not(.no-info) .tab .horizontal-name{display:none}
+}
+
+/* No Onyx clássico, os botões permanecem separados e só o marcador troca de lugar. */
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail{--oh:50px;--ow:100%;isolation:isolate}
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail.no-info{--ow:50px}
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail .indicator{
+  display:block;position:absolute;top:0;right:0;width:var(--ow);height:var(--oh);z-index:-1;
+  transform:translateY(calc(var(--tab) * (var(--oh) + 10px)));
+  transition:transform var(--smooth) var(--ease);border:1px solid #ffffff25;border-radius:13px;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--blue) 82%,#101423),color-mix(in srgb,var(--blue) 50%,#080d21));
+  box-shadow:0 4px 22px color-mix(in srgb,var(--blue) 17%,transparent)
+}
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail .indicator:after{display:none}
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail .tab{
+  transition:color var(--quick);background:#10162a50;transform:none;box-shadow:none
+}
+#app[data-design=onyx][data-axis=y][data-form=auto] #rail .tab[aria-selected=true]{
+  background:transparent;border-color:transparent;color:var(--on-active,white)
+}
+@media(max-width:860px){#app[data-design=onyx][data-axis=y][data-form=auto] #rail{--oh:56px}}
+@media(max-width:600px){
+  #app[data-design=onyx][data-axis=y][data-form=auto] #rail{--oh:44px}
+  #app[data-design=onyx][data-axis=y][data-form=auto] #rail.no-info{--ow:44px}
+}
+/* O preenchimento dos botões do Noctis clássico acompanha o anel. */
+#app[data-design=noctis][data-axis=y][data-form=auto] #rail .tab::before{display:none}
+#app[data-design=noctis][data-axis=y][data-form=auto] #rail .tab{background:transparent;box-shadow:none}
+#app[data-design=noctis][data-axis=y][data-form=auto] #rail .indicator{
+  transform:translateY(calc(var(--tab) * (var(--d) + var(--gap))));
+  background:linear-gradient(135deg,var(--blue),color-mix(in srgb,var(--blue) 50%,#151126));
+  border:1px solid #ffffff38;box-shadow:0 0 25px color-mix(in srgb,var(--blue) 22%,transparent)
+}
+
+@media(min-width:861px){
+  #app[data-design]:not(.zoom):not(:has(#tab2[aria-selected=true])) #content{
+    height:var(--visual-height,auto);min-height:0;overflow:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--blue) 56%,#0c0f19) transparent
+  }
+}

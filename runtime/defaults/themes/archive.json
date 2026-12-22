@@ -1,0 +1,219 @@
+{
+  "$schema": "https://opencode.ai/theme.json",
+  "defs": {
+    "background": "#0a0c10",
+    "currentLine": "#161b23",
+    "selection": "#223040",
+    "foreground": "#eef2f7",
+    "comment": "#93a1b3",
+    "cyan": "#9fc6e8",
+    "green": "#7ec699",
+    "orange": "#e6b980",
+    "pink": "#d99a8f",
+    "purple": "#8fb0d4",
+    "red": "#e06c75",
+    "yellow": "#e5c07b"
+  },
+  "theme": {
+    "primary": {
+      "dark": "cyan",
+      "light": "cyan"
+    },
+    "secondary": {
+      "dark": "purple",
+      "light": "purple"
+    },
+    "accent": {
+      "dark": "cyan",
+      "light": "cyan"
+    },
+    "error": {
+      "dark": "red",
+      "light": "red"
+    },
+    "warning": {
+      "dark": "yellow",
+      "light": "yellow"
+    },
+    "success": {
+      "dark": "green",
+      "light": "green"
+    },
+    "info": {
+      "dark": "orange",
+      "light": "orange"
+    },
+    "text": {
+      "dark": "foreground",
+      "light": "#1d232c"
+    },
+    "textMuted": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "background": {
+      "dark": "#0a0c10",
+      "light": "#f6f8fa"
+    },
+    "backgroundPanel": {
+      "dark": "#10141b",
+      "light": "#eef1f5"
+    },
+    "backgroundElement": {
+      "dark": "#161b23",
+      "light": "#e4e9ef"
+    },
+    "border": {
+      "dark": "#232b37",
+      "light": "#c9d1db"
+    },
+    "borderActive": {
+      "dark": "#6f8fb5",
+      "light": "#4a6b91"
+    },
+    "borderSubtle": {
+      "dark": "#1a212b",
+      "light": "#dde3ea"
+    },
+    "diffAdded": {
+      "dark": "green",
+      "light": "green"
+    },
+    "diffRemoved": {
+      "dark": "red",
+      "light": "red"
+    },
+    "diffContext": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "diffHunkHeader": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "diffHighlightAdded": {
+      "dark": "green",
+      "light": "green"
+    },
+    "diffHighlightRemoved": {
+      "dark": "red",
+      "light": "red"
+    },
+    "diffAddedBg": {
+      "dark": "#12251a",
+      "light": "#e6f5ea"
+    },
+    "diffRemovedBg": {
+      "dark": "#2a1416",
+      "light": "#fbe9ea"
+    },
+    "diffContextBg": {
+      "dark": "#10141b",
+      "light": "#eef1f5"
+    },
+    "diffLineNumber": {
+      "dark": "#6d7a8a",
+      "light": "#7a8695"
+    },
+    "diffAddedLineNumberBg": {
+      "dark": "#12251a",
+      "light": "#e6f5ea"
+    },
+    "diffRemovedLineNumberBg": {
+      "dark": "#2a1416",
+      "light": "#fbe9ea"
+    },
+    "markdownText": {
+      "dark": "foreground",
+      "light": "#1d232c"
+    },
+    "markdownHeading": {
+      "dark": "cyan",
+      "light": "#3f648c"
+    },
+    "markdownLink": {
+      "dark": "cyan",
+      "light": "#3f648c"
+    },
+    "markdownLinkText": {
+      "dark": "purple",
+      "light": "#3f648c"
+    },
+    "markdownCode": {
+      "dark": "green",
+      "light": "#3f7a55"
+    },
+    "markdownBlockQuote": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "markdownEmph": {
+      "dark": "yellow",
+      "light": "#8a6a1f"
+    },
+    "markdownStrong": {
+      "dark": "orange",
+      "light": "#8a5a1f"
+    },
+    "markdownHorizontalRule": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "markdownListItem": {
+      "dark": "cyan",
+      "light": "#3f648c"
+    },
+    "markdownListEnumeration": {
+      "dark": "cyan",
+      "light": "#3f648c"
+    },
+    "markdownImage": {
+      "dark": "cyan",
+      "light": "#3f648c"
+    },
+    "markdownImageText": {
+      "dark": "purple",
+      "light": "#3f648c"
+    },
+    "markdownCodeBlock": {
+      "dark": "foreground",
+      "light": "#1d232c"
+    },
+    "syntaxComment": {
+      "dark": "comment",
+      "light": "#5b6776"
+    },
+    "syntaxKeyword": {
+      "dark": "purple",
+      "light": "#3f648c"
+    },
+    "syntaxFunction": {
+      "dark": "cyan",
+      "light": "#2f6a86"
+    },
+    "syntaxVariable": {
+      "dark": "foreground",
+      "light": "#1d232c"
+    },
+    "syntaxString": {
+      "dark": "green",
+      "light": "#3f7a55"
+    },
+    "syntaxNumber": {
+      "dark": "orange",
+      "light": "#8a5a1f"
+    },
+    "syntaxType": {
+      "dark": "cyan",
+      "light": "#2f6a86"
+    },
+    "syntaxOperator": {
+      "dark": "pink",
+      "light": "#7a5a52"
+    },
+    "syntaxPunctuation": {
+      "dark": "foreground",
+      "light": "#1d232c"
+    }
+  }
+}

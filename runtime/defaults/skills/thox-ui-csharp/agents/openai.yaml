@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thox UI · C#"
+  short_description: "Gere menus em C# com cinco composições nativas"
+  default_prompt: "Use $thox-ui-csharp para adaptar o estilo Aether a um painel em C# e validar a prévia local."

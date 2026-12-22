@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR" style="background-color: #07090d">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      if (!localStorage.getItem("archive-theme-initialized")) {
+        localStorage.setItem("opencode-color-scheme", "dark");
+        localStorage.setItem("opencode-theme-id", "oc-2");
+        localStorage.removeItem("opencode-theme-css-dark");
+        localStorage.removeItem("opencode-theme-bg-dark");
+        localStorage.setItem("archive-theme-initialized", "1");
+      }
+    </script>
+    <title data-sm>Archive Code</title>
+    <link rel="icon" type="image/png" href="./favicon-96x96-v3.png" sizes="96x96" />
+    <link rel="icon" type="image/svg+xml" href="./favicon-v3.svg" />
+    <link rel="shortcut icon" href="./favicon-v3.ico" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v3.png" />
+    <meta name="theme-color" content="#07090d" />
+    <link rel="stylesheet" href="./archive-custom.css" />
+    <script src="./archive-custom.js" defer></script>
+    <script id="oc-theme-preload-script">;(function () {
+  var key = "opencode-theme-id"
+  var themeId = localStorage.getItem(key) || "oc-2"
+  var scheme = localStorage.getItem("opencode-color-scheme") || "system"
+  var isDark = scheme === "dark" || (scheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
+  var mode = isDark ? "dark" : "light"
+  var cachedBg = themeId === "oc-2" ? null : localStorage.getItem("opencode-theme-bg-" + mode)
+  var bg = cachedBg || (isDark ? "#07090d" : "#fafafa")
+  document.documentElement.dataset.theme = themeId
+  document.documentElement.dataset.colorScheme = mode
+  document.documentElement.style.backgroundColor = bg
+  var metas = document.querySelectorAll("meta[name='theme-color']")
+  if (metas.length > 0) metas[0].setAttribute("content", bg)
+  if (themeId === "oc-2") return
+  var css = localStorage.getItem("opencode-theme-css-" + mode)
+  if (css) {
+    var style = document.createElement("style")
+    style.id = "oc-theme-preload"
+    style.textContent = ":root{color-scheme:" + mode + ";--text-mix-blend-mode:" + (isDark ? "plus-lighter" : "multiply") + ";" + css + "}"
+    document.head.appendChild(style)
+  }
+})()
+    </script>
+    <script type="module" crossorigin src="./assets/main-BRR-kxQm.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-hePW80VL.js">
+    <link rel="stylesheet" crossorigin href="./assets/main-iJ-jL0Bt.css">
+    <script src="./archive-providers.js" defer></script>
+  </head>
+  <body class="antialiased overscroll-none text-12-regular overflow-hidden">
+    <noscript>Você precisa habilitar o JavaScript para usar o Archive Code.</noscript>
+    <div id="root" class="flex flex-col h-dvh"></div>
+  </body>
+</html>

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thox UI · Design"
+  short_description: "Crie menus Thox a partir de uma descrição curta"
+  default_prompt: "Use $thox-ui para criar um menu na linguagem solicitada ou em C++ por padrão, com abas internas ou externas e uma prévia interativa."

@@ -1,0 +1,9 @@
+{
+  "style": "onyx",
+  "lang": "csharp",
+  "dock": "bottom",
+  "placement": "inside",
+  "tabShape": "underline",
+  "radius": 12,
+  "motion": true
+}

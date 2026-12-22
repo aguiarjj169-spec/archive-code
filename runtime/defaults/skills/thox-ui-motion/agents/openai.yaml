@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thox UI · Animação"
+  short_description: "Anime menus e teste interrupções e foco de teclado"
+  default_prompt: "Use $thox-ui-motion para animar abas e alternadores com reversão contínua e movimento reduzido."

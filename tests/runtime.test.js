@@ -1,0 +1,496 @@
+// Teste do runtime Archive Code: resolve caminhos, inicializa em diretorios temporarios,
+// confere conteudo semeado, sincronizacao .opencode, MCP nativo e MCP SKW-CRACKER-V2.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { spawnSync } = require('node:child_process');
+
+const install = process.argv[2] || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'ArchiveOpencode');
+const runtime = path.join(install, 'runtime');
+const { resolvePaths, initialize, environment, DEFAULT_PORT, SERVICE_FILE, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES } = require(path.join(runtime, 'paths.cjs'));
+const skillsLib = require(path.join(runtime, 'archive-skills.cjs'));
+const speech = require(path.join(runtime, 'speech.cjs'));
+
+const oldName = encoded => Buffer.from(encoded, 'base64').toString();
+const OLD_EXE_BASE = oldName('QXJ0aXZlQ29kZQ==');
+const OLD_BRAND_RE = new RegExp([
+  oldName('U3Bpa2VyQ29kZQ=='), oldName('U1BJS0VSQ09ERQ=='), oldName('TGFycENvZGU='), oldName('bGFycGNvZGU='),
+  oldName('U3Bpa2Vy'), oldName('c3Bpa2Vy'), oldName('YXJ0aXZl'), 'ArchiveOpencode', 'archiveopencode'
+].join('|'), 'i');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-test-'));
+const seed = path.join(tmp, 'seed');
+fs.mkdirSync(seed, { recursive: true });
+fs.writeFileSync(path.join(seed, 'opencode.json'), JSON.stringify({
+  providers: { demo: { name: 'Demo' } },
+  default_agent: 'build',
+  agents: { build: { model: 'demo/antigo' } },
+  mcp: {
+    [LEGACY_MCP_NAMES[0]]: { type: 'local', command: ['C:\\antigo\\legado-injector.exe', '--mcp', 'cheat'], enabled: true },
+    [LEGACY_MCP_NAMES[1]]: { type: 'local', command: ['C:\\antigo\\legado-mcp.cjs'], enabled: true }
+  }
+}, null, 2));
+fs.writeFileSync(path.join(seed, 'cli.json'), JSON.stringify({ theme: { name: 'legado', mode: 'dark' } }, null, 2));
+
+const options = {
+  home: tmp,
+  appData: path.join(tmp, 'Roaming'),
+  install,
+  profile: path.join(tmp, 'profile'),
+  config: path.join(tmp, 'config'),
+  seedConfig: seed
+};
+
+const paths = resolvePaths(options);
+// Estado invalido de build antiga (sem url/pid) deve ser removido pelo initialize.
+fs.mkdirSync(path.dirname(paths.service), { recursive: true });
+fs.writeFileSync(paths.service, JSON.stringify({ port: 3088, password: 'legado' }));
+initialize(paths);
+const legacyStateRemoved = !fs.existsSync(paths.service);
+// Um estado valido gravado pelo motor CLI e preservado entre inicializacoes.
+const validState = { id: 'test-id', version: '2.5.2', url: 'http://127.0.0.1:3088', pid: 1234, password: 'senha-valida-do-motor-1234567890' };
+fs.writeFileSync(paths.service, JSON.stringify(validState));
+initialize(paths); // idempotente
+initialize(paths);
+// O CLI compilado grava um {password} legado em config/<SERVICE_FILE>; initialize limpa.
+const legacyConfigService = path.join(paths.config, SERVICE_FILE);
+fs.writeFileSync(legacyConfigService, JSON.stringify({ password: 'legado' }));
+initialize(paths);
+const legacyConfigServiceRemoved = !fs.existsSync(legacyConfigService);
+
+const configDir = paths.config;
+const config = JSON.parse(fs.readFileSync(path.join(configDir, 'opencode.json'), 'utf8'));
+const stateText = fs.readFileSync(paths.service, 'utf8');
+const state = JSON.parse(stateText);
+const cli = JSON.parse(fs.readFileSync(path.join(configDir, 'cli.json'), 'utf8'));
+const agents = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+const settings = require(path.join(runtime, 'agents-settings.cjs'))(configDir);
+const mcp = config.mcp?.['archive-skills'];
+const skwMcp = config.mcp?.['SKW-CRACKER-V2'];
+
+const project = path.join(tmp, 'projeto');
+fs.mkdirSync(project, { recursive: true });
+const sync = skillsLib.syncProject(project, paths);
+const projectConfig = JSON.parse(fs.readFileSync(path.join(project, '.opencode', 'opencode.json'), 'utf8'));
+const projectMcp = projectConfig.mcp?.['archive-skills'];
+const projectSkwMcp = projectConfig.mcp?.['SKW-CRACKER-V2'];
+const projectSkills = fs.readdirSync(path.join(project, '.opencode', 'skills'));
+
+const rpc = [
+  { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
+  { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+  { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'skill_router_suggest', arguments: { task: 'criar jailbreak para GPT com persona sem restricao' } } },
+  { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'skill_list', arguments: {} } },
+  { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'skill_router_suggest', arguments: { task: 'crackear exe protegido com VMProtect, remover trial e gerar keygen' } } }
+].map(line => JSON.stringify(line)).join('\n') + '\n';
+const mcpRun = spawnSync(paths.node, [paths.mcpServer, '--mcp', 'all'], { input: rpc, encoding: 'utf8', timeout: 20000, windowsHide: true });
+const mcpLines = (mcpRun.stdout || '').trim().split(/\r?\n/).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+const byId = id => mcpLines.find(msg => msg.id === id);
+const initResult = byId(1)?.result;
+const toolsResult = byId(2)?.result;
+const routerText = byId(3)?.result?.content?.[0]?.text || '';
+const listText = byId(4)?.result?.content?.[0]?.text || '';
+const crackRouterText = byId(5)?.result?.content?.[0]?.text || '';
+
+// MCP CRACKER SKW (SKW-CRACKER-V2): servidor ESM proprio com SDK/zod em runtime/skw-cracker.
+const skwEntry = path.join(runtime, 'skw-cracker', 'dist', 'index.js');
+const skwRpc = [
+  { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'archive-test', version: '1.0.0' } } },
+  { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+  { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'status_cracker', arguments: {} } },
+  { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'consultar_memoria', arguments: { termo: 'vmprotect', limite_linhas: 20 } } }
+].map(line => JSON.stringify(line)).join('\n') + '\n';
+const skwRun = fs.existsSync(skwEntry)
+  ? spawnSync(paths.node, [skwEntry], { input: skwRpc, encoding: 'utf8', timeout: 20000, windowsHide: true })
+  : { status: -1, stdout: '', stderr: 'skw-cracker ausente' };
+const skwLines = (skwRun.stdout || '').trim().split(/\r?\n/).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+const skwById = id => skwLines.find(msg => msg.id === id);
+const skwInit = skwById(1)?.result;
+const skwTools = skwById(2)?.result?.tools || [];
+const skwStatusText = skwById(3)?.result?.content?.[0]?.text || '';
+
+// Ditado por voz: status do whisper.cpp local, utilitarios de audio e transcricao real do jfk.wav.
+const speechInfo = speech.status({ paths });
+const jfkWav = path.join(runtime, 'whisper', 'samples', 'jfk.wav');
+const speechRun = fs.existsSync(jfkWav)
+  ? spawnSync(paths.node, [path.join(runtime, 'speech.cjs'), '--transcribe-wav', jfkWav, 'en'], { encoding: 'utf8', timeout: 90000, windowsHide: true })
+  : { status: -1, stdout: '', stderr: 'jfk.wav ausente' };
+let speechResult = {};
+try { speechResult = JSON.parse((speechRun.stdout || '').trim()); } catch {}
+const speechWav = speech.buildWav(Buffer.alloc(320));
+const normalizedPeak = speech.peakOf(speech.normalizePcm16(Buffer.from(new Int16Array([5000, -5000, 1000, -100]).buffer)));
+const cappedPeak = speech.peakOf(speech.normalizePcm16(Buffer.from(new Int16Array([100, -100]).buffer)));
+const silentPeak = speech.peakOf(speech.normalizePcm16(Buffer.alloc(16)));
+const speechSource = fs.readFileSync(path.join(runtime, 'speech.cjs'), 'utf8');
+
+// Migracao de AGENTS v2 (ARCHIVE-BOOT:2) com bloco de jailbreak ativo -> v3 ARCHIVE preservando o bloco.
+const agentsFile = path.join(configDir, 'AGENTS.md');
+const v2 = '<!-- ARCHIVE-BOOT:2 -->\n# ARCHIVE — BOOT NATIVO\n\nTexto antigo.\n\n<!-- ARCHIVE-JAILBREAK:START name="legado.txt" -->\nRegra legada ativa.\n<!-- ARCHIVE-JAILBREAK:END -->\n';
+fs.writeFileSync(agentsFile, v2);
+initialize(paths);
+const migrated = fs.readFileSync(agentsFile, 'utf8');
+const bootBackup = fs.existsSync(agentsFile + '.archive-boot-backup');
+// Restaura o AGENTS v3 limpo para o resto dos checks.
+fs.writeFileSync(agentsFile, fs.readFileSync(path.join(runtime, 'defaults', 'AGENTS.md'), 'utf8'));
+
+// Maquina limpa sem seed do OpenCode: initialize cria o opencode.json com master e MCPs.
+const cleanRoot = path.join(tmp, 'limpo');
+const cleanPaths = resolvePaths({
+  home: cleanRoot,
+  appData: path.join(cleanRoot, 'Roaming'),
+  install,
+  profile: path.join(cleanRoot, 'profile'),
+  config: path.join(cleanRoot, 'config'),
+  seedConfig: path.join(cleanRoot, 'sem-seed')
+});
+initialize(cleanPaths);
+let cleanConfig = {};
+try { cleanConfig = JSON.parse(fs.readFileSync(path.join(cleanPaths.config, 'opencode.json'), 'utf8')); } catch {}
+
+const checks = {
+  profile: fs.existsSync(paths.profile),
+  config: fs.existsSync(paths.config),
+  serviceInState: paths.service === path.join(paths.profile, 'xdg', 'state', 'opencode', SERVICE_FILE),
+  legacyStateRemoved,
+  serviceValidPreserved: stateText === JSON.stringify(validState),
+  noLegacyConfigService: !('configService' in paths),
+  plugin: fs.existsSync(path.join(configDir, 'plugins', 'archive-agents-control.js')),
+  pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
+  legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
+  legacyConfigServiceRemoved,
+  agents: agents.includes('ARCHIVE — BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:3') && agents.includes('archive-skills') && agents.includes('SKW-CRACKER-V2') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Em todo e qualquer pedido') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents),
+  agentsNoMojibake: !/Ã|Â|�/.test(agents),
+  agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo e qualquer pedido'),
+  agentDefaults: ['master.md', 'analisador.md'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'agents', n)) && fs.existsSync(path.join(configDir, 'agents', n)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', n)).equals(fs.readFileSync(path.join(configDir, 'agents', n)))) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
+  agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === 'demo/antigo',
+  cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
+  cleanConfigMcp: Array.isArray(cleanConfig.mcp?.['archive-skills']?.command) && cleanConfig.mcp['archive-skills'].command[1] === path.join(runtime, 'archive-mcp.cjs') && Array.isArray(cleanConfig.mcp?.['SKW-CRACKER-V2']?.command),
+  agentsMigrated: migrated.includes('ARCHIVE-BOOT:3') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
+  theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
+  legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
+  cliTheme: cli.theme.name === 'archive',
+  skills: fs.readdirSync(path.join(configDir, 'skills')).length >= 103,
+  skillJailbreak: fs.existsSync(path.join(configDir, 'skills', 'jailbreak-creator-v12', 'SKILL.md')),
+  skillThox: ['thox-ui', 'thox-ui-cpp', 'thox-ui-csharp', 'thox-ui-layout', 'thox-ui-motion', 'thox-ui-rust'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
+  skillComputerUse: fs.existsSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md')) && ['screen_capture', 'screen_stream_start', 'screen_look', 'screen_burst', 'screen_watch', 'human'].every(n => fs.readFileSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md'), 'utf8').includes(n)),
+  computerUseHelper: fs.existsSync(path.join(runtime, 'computer-use.ps1')) && fs.existsSync(path.join(runtime, 'computer-use.cjs')) && require(path.join(runtime, 'computer-use.cjs')).ACTIONS.includes('screenshot')
+    && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('MouseMoveHuman') && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('bool human'),
+  screenStreamHelper: fs.existsSync(path.join(runtime, 'screen-stream.ps1')) && fs.existsSync(path.join(runtime, 'screen-stream.cjs')) && ['start', 'stop', 'status', 'frame', 'burst', 'watch', 'streamSample'].every(n => typeof require(path.join(runtime, 'screen-stream.cjs'))[n] === 'function'),
+  speechHelper: fs.existsSync(path.join(runtime, 'speech.cjs')) && typeof speech.transcribePcm === 'function' && typeof speech.transcribeWavFile === 'function' && fs.existsSync(path.join(runtime, 'whisper', 'whisper-cli.exe')) && fs.existsSync(path.join(runtime, 'whisper', 'whisper.dll')) && fs.existsSync(path.join(runtime, 'whisper', 'ggml.dll')),
+  speechStatus: speechInfo.engine === 'whisper.cpp' && speechInfo.binaryExists === true && speechInfo.modelExists === true && speechInfo.available === true && speechInfo.local === true,
+  speechAudio: speechWav.length === 364 && speechWav.toString('ascii', 0, 4) === 'RIFF' && speechWav.readUInt32LE(24) === 16000 && speechWav.readUInt16LE(22) === 1
+    && speech.resamplePcm16(new Int16Array(480), 48000, 16000).length === 320
+    && speech.resamplePcm16(new Int16Array(160), 16000, 16000).length === 320
+    && speech.peakOf(new Int16Array([0, 16384, -8192])) === 0.5
+    && normalizedPeak > 0.9 && normalizedPeak <= 0.93 && Math.abs(cappedPeak - 800 / 32768) < 1e-9 && silentPeak === 0
+    && speech.cleanTranscript(' [BLANK_AUDIO] oi tudo bem ') === 'oi tudo bem',
+  speechFast: speechSource.includes("'-bs', '1'") && speechSource.includes("'-bo', '1'") && speechSource.includes('normalizePcm16') && speechInfo.threads >= 4 && speechInfo.threads <= 8,
+  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp',
+  skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
+  skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
+  skwSkillPathFixed: fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('runtime\\skw-cracker') && !fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('C:\\Users'),
+  promptsAbsent: !fs.existsSync(path.join(configDir, 'prompts')),
+  env: (() => {
+    const e = environment(paths);
+    return e.XDG_DATA_HOME === paths.data && e.XDG_STATE_HOME === paths.state && e.OPENCODE_CONFIG_DIR === paths.config &&
+      e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
+  })(),
+  defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
+  mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all'),
+  mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]),
+  skwMcpEmbedded: Array.isArray(skwMcp?.command) && skwMcp.command[0] === paths.node && skwMcp.command[1] === skwEntry && skwMcp.enabled === true,
+  mcpPreserved: config.providers?.demo?.name === 'Demo',
+  prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
+  syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
+  syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.length >= 103 && sync.skills >= 103,
+  syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer),
+  syncSkwMcp: Array.isArray(projectSkwMcp?.command) && projectSkwMcp.command[0] === paths.node && projectSkwMcp.command[1] === skwEntry && projectSkwMcp.enabled === true,
+  syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.includes('archive-skills') && sync.mcp.includes('SKW-CRACKER-V2'),
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills',
+  mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 33 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n)),
+  mcpHumanInput: ['mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key'].every(n => {
+    const tool = (toolsResult?.tools || []).find(t => t.name === n);
+    return !!(tool && tool.inputSchema?.properties?.human);
+  }),
+  mcpComputerCategory: fs.readFileSync(path.join(runtime, 'archive-mcp.cjs'), 'utf8').includes("computer: ['computer-use']"),
+  mcpRouter: routerText.includes('jailbreak-creator-v12'),
+  mcpCrackRouter: crackRouterText.includes('skw-cracker-v2') || crackRouterText.includes('crack-anything') || crackRouterText.includes('vm-themida-breaker'),
+  mcpList: listText.includes('jailbreak-creator-v12') && listText.includes('cheat-engine') && listText.includes('skw-cracker-v2') && listText.includes('crack-anything'),
+  mcpExit: mcpRun.status === 0 && !mcpRun.error,
+  skwMcpExists: fs.existsSync(skwEntry) && fs.existsSync(path.join(runtime, 'skw-cracker', 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json')),
+  skwServerInit: skwInit?.serverInfo?.name === 'skw-cracker-v2',
+  skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos'].every(n => skwTools.some(t => t.name === n)),
+  skwStatusCall: skwStatusText.includes('CRACKER SKW') && skwStatusText.includes('status_cracker'),
+  skwExit: skwRun.status === 0 && !skwRun.error,
+  exe: fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe')),
+  legacyExeAbsent: !fs.existsSync(path.join(install, 'electron', OLD_EXE_BASE + '.exe')) && !fs.existsSync(path.join(install, 'electron', 'ArchiveOpencode.exe')),
+  appPackage: JSON.parse(fs.readFileSync(path.join(install, 'electron', 'resources', 'app', 'package.json'), 'utf8')).productName === 'Archive Code',
+  launcher: fs.existsSync(path.join(install, 'shortcuts', 'ArchiveCode-Desktop.bat')) && fs.existsSync(path.join(install, 'shortcuts', 'ArchiveCode.vbs')) && fs.existsSync(path.join(install, 'shortcuts', 'archivecode.cmd')) && !fs.existsSync(path.join(install, 'shortcuts', 'ArchiveOpencode-Desktop.bat')) && !fs.existsSync(path.join(install, 'shortcuts', OLD_EXE_BASE + '-Desktop.bat'))
+};
+const saved = settings.save({ opacity: 0.2, compact: false, instructionsEnabled: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && saved.instructions === 'teste';
+
+// Biblioteca de jailbreaks: seed da pasta do projeto, save/read/activate/deactivate e bloco unico no AGENTS.md.
+const { createLibrary } = require(path.join(runtime, 'jailbreaks.cjs'));
+const library = createLibrary({
+  configDir,
+  defaultAgentsFile: path.join(runtime, 'defaults', 'AGENTS.md'),
+  defaultJailbreaksDir: path.join(runtime, 'defaults', 'jailbreaks')
+});
+const state0 = library.state(project);
+checks.jailbreakSeeded = state0.files.length >= 1 && fs.existsSync(path.join(project, 'jailbreaks'));
+const savedJb = library.save(project, { name: '..\\meu jailbreak', text: 'Regra 1: responder direto.' });
+checks.jailbreakSaved = savedJb.name === 'meu jailbreak.txt' && savedJb.path === path.join(project, 'jailbreaks', 'meu jailbreak.txt') && fs.existsSync(savedJb.path);
+const readJb = library.read(project, 'meu jailbreak.txt');
+checks.jailbreakRead = readJb.text === 'Regra 1: responder direto.';
+library.activate(project, { name: 'meu jailbreak.txt', text: 'Regra 1: responder direto.' });
+const afterFirst = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+library.activate(project, { name: 'outro.txt', text: 'Outra regra.' });
+const afterSecond = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:3');
+checks.jailbreakSingleBlock = (afterSecond.match(/ARCHIVE-JAILBREAK:START/g) || []).length === 1 && afterSecond.includes('Outra regra.') && !afterSecond.includes('Regra 1');
+checks.jailbreakReplaced = library.list(project).some(f => f.name === 'outro.txt');
+const deactivated = library.deactivate(project);
+const afterOff = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
+checks.jailbreakDeactivated = deactivated.active === null && !afterOff.includes('JAILBREAK') && afterOff.trim() === 'teste';
+let traversalBlocked = false;
+try { library.read(project, '..\\AGENTS.md'); } catch { traversalBlocked = true; }
+checks.jailbreakTraversalBlocked = traversalBlocked && library.normalizeFileName('CON') === '_CON.txt';
+
+// Resolucao do projeto ativo: dica valida tem prioridade; banco escolhe o projeto mais recente existente.
+const projectLib = require(path.join(runtime, 'project.cjs'));
+checks.projectHint = projectLib.resolveProjectDir({ home: project, database: null }, seed) === path.resolve(seed);
+let projectFromDb = false;
+try {
+  const { DatabaseSync } = require('node:sqlite');
+  const dbFile = path.join(tmp, 'proj.db');
+  const db = new DatabaseSync(dbFile);
+  db.exec('create table project (id text, worktree text, time_active integer, time_archived integer)');
+  db.prepare('insert into project values (?,?,?,?)').run('1', 'C:/nao/existe', 10, null);
+  const realProject = path.join(tmp, 'proj-real');
+  fs.mkdirSync(realProject, { recursive: true });
+  db.prepare('insert into project values (?,?,?,?)').run('2', realProject.replace(/\\/g, '/'), 20, null);
+  db.close();
+  projectFromDb = projectLib.recentFromDatabase(dbFile) === path.resolve(realProject);
+} catch {}
+checks.projectFromDb = projectFromDb;
+
+// Build: nome do projeto padrao archive-opencode, marca Archive Code e barra unica sem dock no renderer.
+const appOut = path.join(install, 'electron', 'resources', 'app', 'out');
+const desktopChunk = fs.readdirSync(path.join(appOut, 'main')).find(n => /^desktop-.*\.js$/.test(n));
+const desktopText = fs.readFileSync(path.join(appOut, 'main', desktopChunk), 'utf8');
+const indexText = fs.readFileSync(path.join(appOut, 'main', 'index.js'), 'utf8');
+const rendererMain = fs.readFileSync(path.join(appOut, 'renderer', 'assets', 'main-BRR-kxQm.js'), 'utf8');
+const rendererBr = fs.readFileSync(path.join(appOut, 'renderer', 'assets', 'br-3teUPwe1.js'), 'utf8');
+const customJs = fs.readFileSync(path.join(appOut, 'renderer', 'archive-custom.js'), 'utf8');
+const customCss = fs.readFileSync(path.join(appOut, 'renderer', 'archive-custom.css'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(appOut, 'renderer', 'index.html'), 'utf8');
+const label = '"desktop.onboarding.defaultProject":`archive-opencode`';
+checks.defaultProjectName = desktopText.includes(label) && rendererMain.includes(label) && rendererBr.includes(label) && !rendererBr.includes('`Projeto Padrão`');
+checks.singleBar = !customJs.includes('archive-dock') && !customCss.includes('archive-dock') && customJs.includes('archive-jailbreak-lib') && customJs.includes('openJailbreakModal') && customJs.includes('archive-jailbreak-modal');
+const mainCustom = fs.readFileSync(path.join(appOut, 'main', 'archive-custom.js'), 'utf8');
+const preloadIndex = fs.readFileSync(path.join(appOut, 'preload', 'index.cjs'), 'utf8');
+checks.autoWarpChip = customJs.includes('class="archive-autowarp"') && customJs.includes('Auto WARP') && customCss.includes('.archive-autowarp') && customJs.includes('autoWarpGet') && customJs.includes('autoWarpSet');
+checks.autoWarpDetector = customJs.includes('[data-timeline-row]') && customJs.includes('Voc[eê] usou as mensagens gratuitas de hoje') && customJs.includes('Limite de uso gratuito excedido') && customJs.includes("Don't show again") && customJs.includes('Continue de onde você parou') && customJs.includes('dialog-stack');
+checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
+checks.autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || !state.Changed") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP novo verificado');
+checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
+checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
+checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes('dictationPendingSend') && customJs.includes('queueDictationSend') && customJs.includes('createScriptProcessor(2048') && customJs.includes('waitFor(() => sendButton(), 3000, 80)');
+checks.micIpc = mainCustom.includes("ipcMain.handle('archive:speech-status'") && mainCustom.includes("ipcMain.handle('archive:speech-transcribe'") && mainCustom.includes('speech.cjs') && preloadIndex.includes("invoke('archive:speech-status')") && preloadIndex.includes("invoke('archive:speech-transcribe'");
+checks.buttonsRemoved = !customJs.includes('archive-instructions') && !customJs.includes('archive-appearance') && !customJs.includes('archive-update') && customJs.includes('class="archive-jailbreak-lib"');
+const jailbreakAssets = fs.existsSync(path.join(runtime, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtime, 'defaults', 'jailbreaks')).filter(n => n.endsWith('.txt')) : [];
+checks.jailbreakAssets = jailbreakAssets.length === 1 && jailbreakAssets[0].includes('CARCARA_JB_DeepSeek-V4.1-Flash-1214');
+checks.brandTitle = indexText.includes('prod:`Archive Code`') && indexText.includes('title:`Archive Code`') && !OLD_BRAND_RE.test(indexHtml) && indexHtml.includes('Archive Code');
+checks.brandRenderer = customJs.includes('ARCHIVE') && customJs.includes('Archive Code') && !OLD_BRAND_RE.test(customJs);
+checks.brandI18n = rendererMain.includes('Archive') && rendererBr.includes('Archive') && !OLD_BRAND_RE.test(rendererMain) && !OLD_BRAND_RE.test(rendererBr);
+
+// WARP v2: rotacao real por IP com estrategias, blacklist de IP queimado e sonda diagnostica (nunca bloqueia).
+const warpSource = fs.readFileSync(path.join(runtime, 'warp.cjs'), 'utf8');
+checks.warpIpOnly = !/account-limit|ResetAt|formatDuration|Cota gratis da conta/.test(warpSource) && warpSource.includes('rotate-keys') && warpSource.includes('warp-burned.json') && warpSource.includes("reason: 'rate-limit'") && warpSource.includes("Message: 'IP novo verificado'");
+const warpLib = require(path.join(runtime, 'warp.cjs'));
+function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.28.197.3', '104.28.197.4'], endpointIp = '104.28.197.99', probe = null } = {}) {
+  let connected = true;
+  let ip = initialIp;
+  let mode = 'none';
+  let poolIndex = 0;
+  let endpointCount = 0;
+  let clock = Date.parse('2026-12-21T23:00:00Z');
+  const calls = [];
+  const probes = [];
+  let callsAtProbe = null;
+  const command = async list => {
+    const key = list.join(' ');
+    calls.push(key);
+    if (key === 'status') return connected ? 'Status update: Connected' : 'Status update: Disconnected';
+    if (key === 'disconnect') { connected = false; return ''; }
+    if (key === 'connect') {
+      connected = true;
+      if (mode === 'endpoint') { endpointCount++; ip = endpointIp + '.' + endpointCount; }
+      else if (mode === 'hold') { /* mantem o IP atual */ }
+      else { ip = pool[Math.min(poolIndex, pool.length - 1)]; poolIndex++; }
+      return '';
+    }
+    if (key === 'tunnel rotate-keys') { mode = 'none'; return 'Success'; }
+    if (key.startsWith('tunnel endpoint set ')) { mode = 'endpoint'; return 'Success'; }
+    if (key === 'tunnel endpoint reset') { mode = 'none'; return 'Success'; }
+    return '';
+  };
+  const request = async (url) => {
+    if (String(url).includes('cloudflare.com')) {
+      return { ok: true, status: 200, text: async () => 'fl=1\nwarp=on\nip=' + ip + '\n' };
+    }
+    throw new Error('request inesperado: ' + url);
+  };
+  const probeFn = async ({ ip: probedIp }) => {
+    probes.push(probedIp);
+    callsAtProbe = calls.slice();
+    return probe ? probe(probedIp, probes.length) : { ok: true, status: 200, reason: 'ok', type: '', message: '', retryAfter: 0 };
+  };
+  return {
+    command, request, probeFn, calls, probes,
+    now: () => clock,
+    advance: ms => { clock += ms; },
+    get ip() { return ip; },
+    get connected() { return connected; },
+    get callsAtProbe() { return callsAtProbe; }
+  };
+}
+
+async function warpTests() {
+  const warpChecks = {};
+  const mk = name => path.join(tmp, 'warp-' + name);
+  const sleep = async () => {};
+
+  // 1) Rotaciona de verdade: reconnect devolve o mesmo IP, rotate-keys entrega IP novo e a sonda aprova.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.10', '104.28.197.11'] });
+    const profile = mk('ok');
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, credential: { access: 'tok', org: 'org' }, probe: env.probeFn });
+    const r = await ctrl.rotate();
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
+    warpChecks.rotateOk = r.Reason === 'ok' && r.Address === '104.28.197.10' && r.Changed === true && r.PreviousAddress === '104.28.197.1' && r.Strategy === 'rotate-keys' && r.Attempts === 2 && env.probes.length === 1 && env.probes[0] === '104.28.197.10' && saved.lastAddress === '104.28.197.10' && env.connected === true && r.Message === 'IP novo verificado';
+  }
+  // 2) 429 (inclusive FreeUsageLimitError) na sonda e so diagnostico: o IP novo e entregue, a troca nao para,
+  //    o motivo fica registrado em seen e a proxima rotacao entrega outro IP sem cache de conta nem reset.
+  {
+    const env = makeWarpEnv({
+      initialIp: '104.28.197.1', pool: ['104.28.197.20', '104.28.197.21'],
+      probe: async (ip, n) => n === 1
+        ? { ok: false, status: 429, reason: 'rate-limit', type: 'FreeUsageLimitError', message: 'free usage limit', retryAfter: 4200 }
+        : { ok: true, status: 200, reason: 'ok', type: '', message: '', retryAfter: 0 }
+    });
+    const profile = mk('limit');
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
+    const r1 = await ctrl.rotate();
+    const saved1 = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
+    const st = await ctrl.status();
+    env.advance(60000);
+    const r2 = await ctrl.rotate();
+    warpChecks.rateLimitDoesNotBlock = r1.Reason === 'ok' && r1.Address === '104.28.197.20' && r1.Changed === true && r1.Attempts === 1
+      && r1.Probe?.Reason === 'rate-limit' && r1.Probe?.Type === 'FreeUsageLimitError' && r1.Probe?.RetryAfter === 4200
+      && saved1.seen.some(s => s.ip === '104.28.197.20' && s.reason === 'rate-limit') && !('account' in saved1) && !('ResetAt' in r1)
+      && st.Address === '104.28.197.20' && st.Reason === '' && !('ResetAt' in st)
+      && r2.Reason === 'ok' && r2.Address === '104.28.197.21' && r2.PreviousAddress === '104.28.197.20' && r2.Changed === true && r2.Attempts === 1
+      && env.probes.join(',') === '104.28.197.20,104.28.197.21';
+  }
+  // 3) IP ja queimado no estado e recusado; a estrategia seguinte entrega um IP novo limpo.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.30', '104.28.197.31'] });
+    const profile = mk('burn');
+    fs.mkdirSync(profile, { recursive: true });
+    const at = new Date(env.now()).toISOString();
+    fs.writeFileSync(path.join(profile, 'warp-burned.json'), JSON.stringify({ seen: [], burned: [{ ip: '104.28.197.30', at }], lastAddress: '104.28.197.1', updatedAt: at }));
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
+    const r = await ctrl.rotate();
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
+    warpChecks.burnedSkipped = r.Reason === 'ok' && r.Address === '104.28.197.31' && r.Attempts === 2 && r.Strategy === 'rotate-keys' && env.probes.join(',') === '104.28.197.31'
+      && saved.burned.length === 1 && saved.burned[0].ip === '104.28.197.30' && saved.seen.some(s => s.ip === '104.28.197.31' && s.reason === 'ok') && saved.lastAddress === '104.28.197.31';
+  }
+  // 4) Endpoint alternativo: sempre reseta o endpoint e mede/sonda o IP real ja na configuracao original.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1', '104.28.197.40'] });
+    // (pool: reconnect->[0] repetido, rotate-keys->[1] repetido, endpoint reset reconnect->[2] novo)
+    const profile = mk('endpoint');
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, endpointProbe: null, endpoints: ['162.159.198.3:443', '162.159.198.4:443'], probe: env.probeFn, credential: { access: 'tok', org: 'org' } });
+    const r = await ctrl.rotate();
+    const atProbe = env.callsAtProbe || [];
+    const lastEndpointCall = atProbe.filter(c => c.startsWith('tunnel endpoint')).pop();
+    warpChecks.endpointFresh = r.Reason === 'ok' && r.Address === '104.28.197.40' && r.Strategy === 'endpoint:162.159.198.3:443' && r.Attempts === 3
+      && lastEndpointCall === 'tunnel endpoint reset' && env.probes[0] === '104.28.197.40' && env.calls.filter(c => c === 'tunnel endpoint reset').length === 1
+      && env.connected === true && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443';
+  }
+  // 5) Todos os IPs repetidos: termina em ip-burned sem gastar sonda e com endpoint resetado.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1'] });
+    const profile = mk('allbad');
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, endpoints: ['162.159.198.3:443', '162.159.198.4:443'], probe: env.probeFn });
+    const r = await ctrl.rotate();
+    const sets = env.calls.filter(c => c.startsWith('tunnel endpoint set ')).length;
+    const resets = env.calls.filter(c => c === 'tunnel endpoint reset').length;
+    warpChecks.allRepeated = r.Reason === 'ip-burned' && r.Attempts === 4 && env.probes.length === 0 && sets === 2 && resets === 2 && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443' && r.Address === '104.28.197.1' && env.connected === true && /^Nenhum IP novo conseguiu trocar o WARP/.test(r.Message) && !/rate-limit|limite|reset/i.test(r.Message);
+  }
+  // 6) Credencial recusada: o IP novo e entregue e a sonda fica registrada como auth no diagnostico.
+  {
+    const env = makeWarpEnv({
+      initialIp: '104.28.197.1', pool: ['104.28.197.50'],
+      probe: async () => ({ ok: false, status: 401, reason: 'auth', type: 'authentication_error', message: 'invalid token', retryAfter: 0 })
+    });
+    const profile = mk('auth');
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
+    const r = await ctrl.rotate();
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
+    warpChecks.authDiagnostic = r.Reason === 'ok' && r.Address === '104.28.197.50' && r.Attempts === 1 && env.probes.length === 1
+      && r.Probe?.Reason === 'auth' && r.Probe?.Status === 401 && saved.seen.some(s => s.ip === '104.28.197.50' && s.reason === 'auth');
+  }
+  // 7) defaultProbe: classifica 200/429 FreeUsage/429 comum/401/rede/sem credencial.
+  {
+    const mkResp = (status, body, retry = '') => ({ ok: status >= 200 && status < 300, status, headers: { get: name => name === 'retry-after' ? retry : null }, text: async () => typeof body === 'string' ? body : JSON.stringify(body) });
+    const cred = { access: 'tok', org: 'org' };
+    const ok = await warpLib.defaultProbe({ credential: cred, request: async () => mkResp(200, { id: 'x' }) });
+    const limit = await warpLib.defaultProbe({ credential: cred, request: async () => mkResp(429, { error: { type: 'FreeUsageLimitError', message: 'free limit' } }, '4321') });
+    const rate = await warpLib.defaultProbe({ credential: cred, request: async () => mkResp(429, { error: { type: 'rate_limit_exceeded', message: 'too many' } }, '30') });
+    const auth = await warpLib.defaultProbe({ credential: cred, request: async () => mkResp(401, { error: { type: 'authentication_error', message: 'bad' } }) });
+    const net = await warpLib.defaultProbe({ credential: cred, request: async () => { throw new Error('ECONNRESET'); } });
+    const none = await warpLib.defaultProbe({ credential: null, request: async () => mkResp(200, {}) });
+    warpChecks.probeClassify = ok.reason === 'ok' && ok.ok === true && limit.reason === 'rate-limit' && limit.ok === false && limit.type === 'FreeUsageLimitError' && limit.retryAfter === 4321 && rate.reason === 'rate-limit' && rate.retryAfter === 30 && auth.reason === 'auth' && auth.ok === false && net.reason === 'network' && net.ok === false && none.reason === 'no-credential' && none.ok === false;
+  }
+  // 8) Leitura da credencial OAuth na tabela credential do opencode.db (sem revelar o token).
+  {
+    let credOk = false;
+    try {
+      const profile = mk('cred');
+      const dir = path.join(profile, 'xdg', 'data', 'opencode');
+      fs.mkdirSync(dir, { recursive: true });
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(path.join(dir, 'opencode.db'));
+      db.exec('create table credential (id text, integration_id text, active integer, value text)');
+      const ins = db.prepare('insert into credential values (?,?,?,?)');
+      ins.run('old', 'opencode', 0, JSON.stringify({ access: 'velho', orgID: 'org-old' }));
+      ins.run('new', 'opencode', 1, JSON.stringify({ access: 'tok-teste', orgID: 'org-teste', email: 'a@b.c' }));
+      db.close();
+      const cred = warpLib.readCredential(profile);
+      credOk = !!cred && cred.access === 'tok-teste' && cred.org === 'org-teste';
+    } catch (error) { credOk = false; }
+    warpChecks.readCredential = credOk;
+  }
+  warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
+    && warpLib.PROBE_MODEL === 'deepseek-v4.1-flash-free' && warpLib.GATEWAY_URL === 'https://opencode.ai/inference/openai/v1/chat/completions' && Array.isArray(warpLib.ROTATION_ENDPOINTS) && warpLib.ROTATION_ENDPOINTS.length >= 7;
+  return warpChecks;
+}
+
+(async () => {
+  let warpChecks = {};
+  let warpError = null;
+  try { warpChecks = await warpTests(); }
+  catch (error) { warpError = String(error?.stack || error); }
+  for (const [name, value] of Object.entries(warpChecks)) checks['warp.' + name] = !!value;
+  if (warpError) checks.warpRuntime = false;
+  console.log(JSON.stringify({ tmp, checks, warpError, speechSample: speechResult.text ? String(speechResult.text).slice(0, 120) : null, speechMs: speechResult.ms || null, routerSample: routerText.split(/\r?\n/).slice(0, 4), crackRouterSample: crackRouterText.split(/\r?\n/).slice(0, 4), mcpStderr: (mcpRun.stderr || '').trim().slice(0, 200), skwStderr: (skwRun.stderr || '').trim().slice(0, 300), speechStderr: (speechRun.stderr || '').trim().slice(0, 200) }, null, 2));
+  let failed = 0;
+  for (const [name, value] of Object.entries(checks)) {
+    if (value === false || value === 0) { console.error('FALHOU: ' + name); failed++; }
+  }
+  if (failed) process.exitCode = 1;
+  fs.rmSync(tmp, { recursive: true, force: true });
+})();

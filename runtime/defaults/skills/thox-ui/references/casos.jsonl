@@ -1,0 +1,15 @@
+{"input": "Quero Tidal em Rust com vida 73.", "expected": {"style": "tidal", "lang": "rust", "hp": 73}}
+{"input": "Aether em C++, sem barra de vida.", "expected": {"style": "aether", "lang": "cpp", "health": false}}
+{"input": "C# com cantos cortados e caixas quadradas. Sem animação.", "expected": {"style": "vector", "lang": "csharp", "motion": false}}
+{"input": "Quero a prévia separada e órbitas violetas. Distância de 29 metros.", "expected": {"style": "noctis", "lang": "cpp", "meters": 29}}
+{"input": "Rust. Menu compacto com montanhas. Oculte a arma.", "expected": {"style": "onyx", "lang": "rust", "weapon": false}}
+{"input": "Use Onyx em C# com marca IRIS e destaque #3670FF.", "expected": {"style": "onyx", "lang": "csharp", "brand": "IRIS", "accent": "#3670FF"}}
+{"input": "C++ com personagem à esquerda, abas à direita e ondas. Espessura de 1.5 px.", "expected": {"style": "tidal", "lang": "cpp", "weight": 1.5}}
+{"input": "Noctis em Rust sem nome do jogador e sem caixa.", "expected": {"style": "noctis", "lang": "rust", "name": false, "box": false}}
+{"input": "Faça um menu de três colunas com personagem no centro e 45 de vida.", "expected": {"style": "aether", "lang": "cpp", "hp": 45}}
+{"input": "Vector em C++, com 18 metros e vida 90. Sem arma.", "expected": {"style": "vector", "lang": "cpp", "meters": 18, "hp": 90, "weapon": false}}
+{"input": "Quero Onyx em C++ sem caixa.", "expected": {"style": "onyx", "lang": "cpp", "box": false}}
+{"input": "Tidal, em C#, vida 67 e distância de 33 metros.", "expected": {"style": "tidal", "lang": "csharp", "hp": 67, "meters": 33}}
+{"input": "Aether em Rust com marca HELIX.", "expected": {"style": "aether", "lang": "rust", "brand": "HELIX"}}
+{"input": "Noctis com espessura de 2.5 px.", "expected": {"style": "noctis", "lang": "cpp", "weight": 2.5}}
+{"input": "Um menu tático com cantos cortados. Sem arma. Quero Rust.", "expected": {"style": "vector", "lang": "rust", "weapon": false}}

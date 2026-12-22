@@ -1,0 +1,13 @@
+{
+  "style": "noctis",
+  "brand": "Rob Run",
+  "theme": "#8B4DFF",
+  "typography": "condensed",
+  "dock": "top",
+  "placement": "inside",
+  "tabShape": "underline",
+  "radius": 22,
+  "hp": 91,
+  "meters": 32,
+  "motion": true
+}

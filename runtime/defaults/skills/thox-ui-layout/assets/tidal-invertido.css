@@ -1,0 +1,21 @@
+/* Insira no fim de web/controls.css de uma cópia Tidal. */
+@media(min-width: 980px){
+  #app[data-design=tidal]:not(.zoom) {--bodywidth:1280px}
+  #app[data-design=tidal]:not(.zoom) #content {
+    grid-template-columns:minmax(0,731fr) minmax(0,487fr);
+    gap:18px;
+    padding:16px 22px;
+    min-height:568px;
+  }
+  #app[data-design=tidal]:not(.zoom) #page {
+    grid-column:1;
+    padding:0;
+    background:none;
+  }
+  #app[data-design=tidal]:not(.zoom) #preview {
+    grid-column:2;
+    border:1px solid #4185c45c;
+    border-radius:18px;
+    min-height:536px;
+  }
+}

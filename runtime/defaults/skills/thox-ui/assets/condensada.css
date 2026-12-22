@@ -1,0 +1,10 @@
+@font-face{font-family:ThoxCondensed;src:url("assets/barlow-condensed.woff2") format("woff2");font-weight:100 900;font-display:swap}
+#app h1,#app h2,#app .custom-brand,#app #name{font-family:ThoxCondensed,Geist,sans-serif;text-transform:uppercase;font-weight:700;letter-spacing:.095em}
+#app .custom-brand{font-size:clamp(21px,2.2vw,30px);letter-spacing:.19em;color:var(--blue);border:none;padding:0;line-height:1.2;display:flex;gap:10px;align-items:center}
+#app .custom-brand:before{content:"";width:10px;height:10px;flex:none;transform:rotate(45deg);background:var(--blue);box-shadow:0 0 12px var(--blue);border-radius:2px;margin:0 3px}
+#app h1{font-size:clamp(17px,1.8vw,23px);letter-spacing:.13em}
+#app h2{font-size:16px}
+#app #name{font-size:14px}
+#app .row label{font-family:Geist,"Segoe UI",sans-serif;font-weight:500;letter-spacing:0}
+#app [data-t]{font:680 13px ThoxCondensed,sans-serif;letter-spacing:.09em;text-transform:uppercase}
+@media(max-width:620px){#app .custom-brand{font-size:18px;gap:4px;letter-spacing:.1em}#app h2{font-size:14px}}
