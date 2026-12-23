@@ -383,7 +383,12 @@ function runWhisper(info, wavFile, outBase, options = {}) {
     const timeoutMs = Math.max(5000, Math.min(600000, Number(options.timeoutMs) || 180000));
     let child;
     try {
-      child = spawn(info.binary, args, { windowsHide: true, cwd: path.dirname(info.binary), stdio: ['ignore', 'pipe', 'pipe'] });
+      // No Linux as libs do whisper ficam ao lado do binario; LD_LIBRARY_PATH cobre tambem os
+      // backends ggml-cpu carregados por dlopen, mesmo com RUNPATH $ORIGIN.
+      const env = process.platform === 'win32'
+        ? process.env
+        : { ...process.env, LD_LIBRARY_PATH: [path.dirname(info.binary), process.env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter) };
+      child = spawn(info.binary, args, { windowsHide: true, cwd: path.dirname(info.binary), env, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (error) {
       reject(Object.assign(new Error('Falha ao iniciar o whisper-cli: ' + error.message), { code: 'WHISPER_SPAWN' }));
       return;

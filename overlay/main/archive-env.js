@@ -2,7 +2,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 import {app,shell} from 'electron';
 const require=createRequire(import.meta.url);
-const root=process.env.ARCHIVE_INSTALL_ROOT||path.resolve(process.resourcesPath,'../..');
+const root=process.env.ARCHIVE_INSTALL_ROOT||(process.platform==='linux'?path.resolve(process.resourcesPath,'..'):path.resolve(process.resourcesPath,'../..'));
 const network=require(path.join(root,'runtime','network.cjs'));
 const prepared=await network.prepare({install:root});
 for(const [key,value]of Object.entries(prepared.env))process.env[key]=value;

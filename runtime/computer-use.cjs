@@ -23,6 +23,9 @@ function powershellExe() {
 }
 
 function run(action, args = {}, options = {}) {
+  if (process.platform !== 'win32') {
+    return Promise.reject(Object.assign(new Error('Computer Use (tela, mouse, teclado, OCR e UI Automation) está disponível apenas no Windows nesta build.'), { code: 'UNSUPPORTED_PLATFORM' }));
+  }
   if (!ACTIONS.has(action)) return Promise.reject(new Error('Ação desconhecida: ' + action + '. Disponíveis: ' + [...ACTIONS].join(', ')));
   if (!fs.existsSync(PS1)) return Promise.reject(new Error('Helper ausente: ' + PS1));
   const b64 = Buffer.from(JSON.stringify(args || {}), 'utf8').toString('base64');

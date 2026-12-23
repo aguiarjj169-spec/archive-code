@@ -43,13 +43,29 @@ const CUSTOM_WAIT_MS = 15000;
 const CUSTOM_POLL_MS = 600;
 
 function defaultProfile() {
+  if (process.platform !== 'win32') {
+    const share = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+    return process.env.ARCHIVE_PROFILE_ROOT || path.join(share, 'ai.archive.desktop');
+  }
   const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
   return process.env.ARCHIVE_PROFILE_ROOT || path.join(appData, 'ai.archive.desktop');
 }
 
 function executable() {
+  const missing = 'Cloudflare WARP não está instalado. Instale o cliente oficial da Cloudflare ou escolha o método por comando próprio nas Configurações.';
+  if (process.platform !== 'win32') {
+    const candidates = [
+      process.env.WARP_CLI_BIN || '',
+      '/usr/bin/warp-cli',
+      '/usr/local/bin/warp-cli',
+      '/opt/cloudflare-warp/bin/warp-cli'
+    ].filter(Boolean);
+    const file = candidates.find(candidate => fs.existsSync(candidate));
+    if (!file) throw Error(missing);
+    return file;
+  }
   const file = path.join(process.env.ProgramW6432 || process.env.ProgramFiles || 'C:\\Program Files', 'Cloudflare', 'Cloudflare WARP', 'warp-cli.exe');
-  if (!fs.existsSync(file)) throw Error('Cloudflare WARP não está instalado. Instale o cliente oficial da Cloudflare ou escolha o método por comando próprio nas Configurações.');
+  if (!fs.existsSync(file)) throw Error(missing);
   return file;
 }
 

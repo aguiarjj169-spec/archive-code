@@ -79,6 +79,9 @@ function normalizeFrameOptions(args = {}) {
 }
 
 async function start(options = {}) {
+  if (process.platform !== 'win32') {
+    throw Object.assign(new Error('A visão em tempo real da tela está disponível apenas no Windows nesta build.'), { code: 'UNSUPPORTED_PLATFORM' });
+  }
   if (current && current.child && current.child.exitCode === null) {
     await current.ready;
     return { running: true, reused: true, ...current.info };

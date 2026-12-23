@@ -131,12 +131,16 @@ function sliceSection(text, section) {
 const PROJECT_MCP_NAME = 'archive-skills';
 const SKW_MCP_NAME = 'SKW-CRACKER-V3';
 
+function runtimeNode(root) {
+  return path.join(root, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node');
+}
+
 function projectMcpConfig() {
   const root = installRoot();
   const mcp = {
     [PROJECT_MCP_NAME]: {
       type: 'local',
-      command: [path.join(root, 'runtime', 'node.exe'), path.join(root, 'runtime', 'archive-mcp.cjs'), '--mcp', 'all'],
+      command: [runtimeNode(root), path.join(root, 'runtime', 'archive-mcp.cjs'), '--mcp', 'all'],
       enabled: true
     }
   };
@@ -144,7 +148,7 @@ function projectMcpConfig() {
   if (fs.existsSync(skwEntry)) {
     mcp[SKW_MCP_NAME] = {
       type: 'local',
-      command: [path.join(root, 'runtime', 'node.exe'), skwEntry],
+      command: [runtimeNode(root), skwEntry],
       enabled: true
     };
   }

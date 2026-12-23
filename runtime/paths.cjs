@@ -22,15 +22,21 @@ const LEGACY_PLUGIN_FILES = [legacyName('YXJ0aXZlLWFnZW50cy1jb250cm9sLmpz'), 'ar
 
 function resolvePaths(options = {}) {
   const home = options.home || os.homedir();
+  const isWindows = process.platform === 'win32';
   const appData = options.appData || process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
-  const profile = options.profile || process.env.ARCHIVE_PROFILE_ROOT || path.join(appData, APP_ID);
+  // No Linux o layout e XDG: perfil em ~/.local/share/ai.archive.desktop, config em ~/.config/archive.
+  const defaultProfile = isWindows
+    ? path.join(appData, APP_ID)
+    : path.join(process.env.XDG_DATA_HOME || path.join(home, '.local', 'share'), APP_ID);
+  const profile = options.profile || process.env.ARCHIVE_PROFILE_ROOT || defaultProfile;
   const install = options.install || path.resolve(__dirname, '..');
-  const config = options.config || process.env.ARCHIVE_CONFIG_ROOT || path.join(home, '.config', CONFIG_DIRNAME);
+  const configHome = isWindows ? path.join(home, '.config') : (process.env.XDG_CONFIG_HOME || path.join(home, '.config'));
+  const config = options.config || process.env.ARCHIVE_CONFIG_ROOT || path.join(configHome, CONFIG_DIRNAME);
   const xdg = path.join(profile, 'xdg');
   const data = path.join(xdg, 'data');
   const localDb = path.join(data, 'opencode', 'opencode-local.db');
   const regularDb = path.join(data, 'opencode', 'opencode.db');
-  const seedConfig = options.seedConfig || process.env.ARCHIVE_SEED_CONFIG || path.join(home, '.config', 'opencode');
+  const seedConfig = options.seedConfig || process.env.ARCHIVE_SEED_CONFIG || path.join(configHome, 'opencode');
   return {
     home,
     profile,
@@ -47,8 +53,9 @@ function resolvePaths(options = {}) {
     service: path.join(xdg, 'state', 'opencode', SERVICE_FILE),
     legacyConfig: path.join(xdg, 'config', 'opencode'),
     database: fs.existsSync(localDb) ? localDb : regularDb,
-    cli: path.join(install, 'electron', 'resources', 'opencode-cli.exe'),
-    node: path.join(install, 'runtime', 'node.exe'),
+    // No AppImage Linux o CLI fica em resources/opencode-cli e o node em runtime/node.
+    cli: isWindows ? path.join(install, 'electron', 'resources', 'opencode-cli.exe') : path.join(install, 'resources', 'opencode-cli'),
+    node: path.join(install, 'runtime', isWindows ? 'node.exe' : 'node'),
     mcpServer: path.join(install, 'runtime', 'archive-mcp.cjs'),
     skwMcp: path.join(install, 'runtime', 'skw-cracker', 'dist', 'index.js'),
     skillsSource: path.join(install, 'runtime', 'defaults', 'skills')
