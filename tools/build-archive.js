@@ -207,6 +207,20 @@ desktop = desktop.replace(onboardingAnchor, 'AppFinishFirstLaunchOnboarding:()=>
 fs.writeFileSync(desktopPath, desktop);
 log('patch XDG_STATE_HOME + porta 3088 + onboarding sem projeto padrao aplicados');
 
+// Sem projeto home: no boot o desktop resolve a location default (home do usuario) e o
+// motor registra esse diretorio como projeto. A store de projetos do renderer descarta o
+// projeto cujo canonical/worktree e a propria home, entao a UI nasce sem projeto padrao.
+const rendererEntryName = 'main-BRR-kxQm.js';
+const rendererMainPath = path.join(outDir, 'renderer', 'assets', rendererEntryName);
+let rendererMain = fs.readFileSync(rendererMainPath, 'utf8');
+const projectStoreAnchor = 'project:{list(){return Object.values(c.project.info).filter(e=>e.time.archived===void 0).toSorted((e,t)=>t.time.active-e.time.active)},get(e){return c.project.info[e]},sync(){return v.run(`project`,async()=>{let e=await t().project.list();l(`project`,`info`,di(Object.fromEntries(e.map(e=>[e.id,e]))))})}';
+if (rendererMain.split(projectStoreAnchor).length - 1 !== 1) fail('ancora da store project ausente em ' + rendererEntryName);
+rendererMain = rendererMain.replace(projectStoreAnchor, 'project:{list(){return Object.values(c.project.info).filter(e=>e.time.archived===void 0&&!archiveHomeProject(e)).toSorted((e,t)=>t.time.active-e.time.active)},get(e){return c.project.info[e]},sync(){return v.run(`project`,async()=>{let e=(await t().project.list()).filter(e=>!archiveHomeProject(e));l(`project`,`info`,di(Object.fromEntries(e.map(e=>[e.id,e]))))})}');
+const homeHelper = '\nfunction archiveHomeProject(e){let t=String(e?.canonical??e?.worktree??\'\').replaceAll(\'\\\\\',\'/\').replace(/\\/+$/, \'\');return /^(?:\\/Users\\/[^/]+|\\/home\\/[^/]+|\\/root|[A-Za-z]:\\/Users\\/[^/]+)$/.test(t)}\n';
+if (!rendererMain.includes('function archiveHomeProject(')) rendererMain += homeHelper;
+fs.writeFileSync(rendererMainPath, rendererMain);
+log('renderer: projeto home filtrado da store de projetos');
+
 // ---------- 4. Overlay ----------
 if (!fs.existsSync(path.join(overlay, 'main', 'archive-env.js'))) fail('overlay ausente em ' + overlay);
 runPowerShell(path.join(project, 'tools', 'make-archive-favicons.ps1'), [], false);
@@ -415,6 +429,7 @@ if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendere
 if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Não foi possível trocar o IP do WARP') || customRendererFinal.includes('Continuação não enviada')) fail('renderer sem fila de envio do ditado ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
+if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');
 if (!rendererFinal.includes('desktop-app-menu-heading`,children:`Archive Code`')) fail('cabecalho do menu do app sem Archive Code no renderer');
 if (/I\(zK,\{children:`Archive`\}\)/.test(rendererFinal)) fail('titulo da janela ainda esta apenas Archive no renderer');
