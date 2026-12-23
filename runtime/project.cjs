@@ -1,5 +1,6 @@
 // Resolve o projeto ativo do Archive Code para a biblioteca de jailbreaks.
-// Ordem: dica do renderer (se existir) -> projeto mais recente no banco do motor -> pasta padrao.
+// Ordem: dica do renderer (se existir) -> projeto mais recente no banco do motor -> home.
+// Nao existe projeto padrao criado pelo app: sem projeto aberto, cai na home do usuario.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -32,8 +33,6 @@ function resolveProjectDir(paths, hint) {
   if (isDirectory(hint)) return path.resolve(hint);
   const recent = recentFromDatabase(paths.database);
   if (recent) return recent;
-  const fallback = path.join(paths.home || process.cwd(), 'Documents', 'archive-opencode');
-  if (isDirectory(fallback)) return path.resolve(fallback);
   return path.resolve(paths.home || process.cwd());
 }
 

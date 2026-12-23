@@ -44,7 +44,8 @@ Abra **Configurações → Aplicativos → Aplicativos instalados** (ou **Painel
 - **MCP `SKW-CRACKER-V3`**: CRACKER SKW v3 embutido (18 ferramentas: `crackear`, `interrogatorio`, `fingerprint_protecao`, `analise_re`, `plano_crack`, `consultar_memoria`, `registrar_aprendizado`, `status_cracker`, `listar_licoes`, `ambiente`, `listar_casos`, `ler_caso`, `sessao`, `painel`, `detectar_anticheat`, `plano_cheat`, `gerar_base_cheat`, `plano_loader_payload`).
 - **Computer-use**: mouse, teclado, janelas, OCR, UI Automation, stream de tela em tempo real (MJPEG local) e modo `human: true`.
 - **Ditado por voz offline**: whisper.cpp + `ggml-large-v3-turbo-q5_0.bin` (fallback medium/small/base) em `runtime\whisper`, VAD por energia, normalização, beam 5 e prompt em pt-BR. O áudio não sai do PC; enviar durante a gravação transcreve e envia junto.
-- **Jailbreaks padrão**: `jailbreak` abre a biblioteca em `jailbreaks\` do projeto aberto. O build traz `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` em `runtime\defaults\jailbreaks`; ao abrir um projeto novo, o app cria `Documents\archive-opencode` e semeia os dois.
+- **Jailbreaks padrão**: `jailbreak` abre a biblioteca em `jailbreaks\` do projeto aberto. O build traz `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` em `runtime\defaults\jailbreaks`.
+- **Sem provedor conectado e sem projeto padrão**: instalação nova começa sem nenhum provedor/API configurado (configuração de provedores do OpenCode da máquina não é herdada) e o primeiro uso não cria projeto nem pasta em `Documents`; o usuário conecta o provedor e adiciona o projeto dele.
 - **Sem updater**: nenhuma checagem de atualização.
 
 ## Auto WARP

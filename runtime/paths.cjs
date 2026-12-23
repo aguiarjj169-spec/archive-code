@@ -140,7 +140,9 @@ function initialize(paths) {
   }
 
   // Semeia a partir da configuracao canonica existente do OpenCode. Nunca sobrescreve.
-  for (const name of ['config.json', 'opencode.json', 'opencode.jsonc', 'cli.json', 'tui.json', 'agents', 'skills']) {
+  // Configs com provedores/APIs (config.json, opencode.json, opencode.jsonc) nao sao herdadas:
+  // o Archive Code nasce sem nenhum provedor conectado; o usuario conecta o dele.
+  for (const name of ['cli.json', 'tui.json', 'agents', 'skills']) {
     copyMissing(path.join(paths.seedConfig, name), path.join(paths.config, name));
   }
 

@@ -198,7 +198,7 @@ const checks = {
   agentsNoMojibake: !/Ã|Â|�/.test(agents),
   agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo e qualquer pedido'),
   agentDefaults: ['master.md', 'analisador.md'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'agents', n)) && fs.existsSync(path.join(configDir, 'agents', n)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', n)).equals(fs.readFileSync(path.join(configDir, 'agents', n)))) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
-  agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === 'demo/antigo',
+  agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === undefined,
   cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
   cleanConfigMcp: Array.isArray(cleanConfig.mcp?.['archive-skills']?.command) && cleanConfig.mcp['archive-skills'].command[1] === path.join(runtime, 'archive-mcp.cjs') && Array.isArray(cleanConfig.mcp?.['SKW-CRACKER-V3']?.command) && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
   agentsMigrated: migrated.includes('ARCHIVE-BOOT:3') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
@@ -254,7 +254,7 @@ const checks = {
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]),
   skwMcpEmbedded: Array.isArray(skwMcp?.command) && skwMcp.command[0] === paths.node && skwMcp.command[1] === skwEntry && skwMcp.enabled === true,
   skwLegacyRemoved: !config.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
-  mcpPreserved: config.providers?.demo?.name === 'Demo',
+  seedProvidersNotInherited: config.providers === undefined && cleanConfig.providers === undefined,
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
   syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.includes('skw-master-orchestrator') && projectSkills.includes('game-cheat-memory-kit') && projectSkills.length >= 140 && sync.skills >= 140,
@@ -335,8 +335,12 @@ try {
   projectFromDb = projectLib.recentFromDatabase(dbFile) === path.resolve(realProject);
 } catch {}
 checks.projectFromDb = projectFromDb;
+// Sem projeto aberto e sem banco: cai na home, mesmo que exista Documents\archive-opencode (nao e projeto padrao).
+const noDbHome = path.join(tmp, 'home-sem-projeto');
+fs.mkdirSync(path.join(noDbHome, 'Documents', 'archive-opencode'), { recursive: true });
+checks.projectNoDefault = projectLib.resolveProjectDir({ home: noDbHome, database: null }) === path.resolve(noDbHome);
 
-// Build: nome do projeto padrao archive-opencode, marca Archive Code e barra unica sem dock no renderer.
+// Build: marca Archive Code, onboarding sem projeto padrao e barra unica sem dock no renderer.
 const appOut = path.join(install, 'electron', 'resources', 'app', 'out');
 const desktopChunk = fs.readdirSync(path.join(appOut, 'main')).find(n => /^desktop-.*\.js$/.test(n));
 const desktopText = fs.readFileSync(path.join(appOut, 'main', desktopChunk), 'utf8');
@@ -346,8 +350,7 @@ const rendererBr = fs.readFileSync(path.join(appOut, 'renderer', 'assets', 'br-3
 const customJs = fs.readFileSync(path.join(appOut, 'renderer', 'archive-custom.js'), 'utf8');
 const customCss = fs.readFileSync(path.join(appOut, 'renderer', 'archive-custom.css'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(appOut, 'renderer', 'index.html'), 'utf8');
-const label = '"desktop.onboarding.defaultProject":`archive-opencode`';
-checks.defaultProjectName = desktopText.includes(label) && rendererMain.includes(label) && rendererBr.includes(label) && !rendererBr.includes('`Projeto Padrão`');
+checks.onboardingWithoutDefaultProject = !desktopText.includes('AppFinishFirstLaunchOnboarding:({createDefaultProject:e})=>Kg(e).pipe(Mt)') && desktopText.includes('AppFinishFirstLaunchOnboarding:()=>Kg(false).pipe(Mt)') && !desktopText.includes('archive-opencode') && !rendererMain.includes('archive-opencode') && !rendererBr.includes('archive-opencode');
 checks.singleBar = !customJs.includes('archive-dock') && !customCss.includes('archive-dock') && customJs.includes('archive-jailbreak-lib') && customJs.includes('openJailbreakModal') && customJs.includes('archive-jailbreak-modal');
 const mainCustom = fs.readFileSync(path.join(appOut, 'main', 'archive-custom.js'), 'utf8');
 const preloadIndex = fs.readFileSync(path.join(appOut, 'preload', 'index.cjs'), 'utf8');

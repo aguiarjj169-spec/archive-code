@@ -199,20 +199,13 @@ const portAnchor = '...n.isolated?[`--hostname`,`0.0.0.0`,`--port`,`3084`]:[]';
 const portReplacement = '...n.isolated?[`--hostname`,`0.0.0.0`,`--port`,`3084`]:[`--port`,`3088`]';
 if (desktop.split(portAnchor).length - 1 !== 1) fail('ancora de porta do servico nao encontrada em ' + desktopIndex);
 desktop = desktop.replace(portAnchor, portReplacement);
-// Nome do projeto padrao criado no primeiro uso: archive-opencode.
-const defaultProjectAnchor = '"desktop.onboarding.defaultProject":`Default Project`';
-if (desktop.split(defaultProjectAnchor).length - 1 !== 1) fail('ancora desktop.onboarding.defaultProject ausente em ' + desktopIndex);
-desktop = desktop.replace(defaultProjectAnchor, '"desktop.onboarding.defaultProject":`archive-opencode`');
+// Onboarding sem projeto padrao: mesmo com createDefaultProject=true na UI, o primeiro
+// uso nao cria pasta (Documents\<defaultProject>) nem registra projeto nenhum.
+const onboardingAnchor = 'AppFinishFirstLaunchOnboarding:({createDefaultProject:e})=>Kg(e).pipe(Mt)';
+if (desktop.split(onboardingAnchor).length - 1 !== 1) fail('ancora AppFinishFirstLaunchOnboarding ausente em ' + desktopIndex);
+desktop = desktop.replace(onboardingAnchor, 'AppFinishFirstLaunchOnboarding:()=>Kg(false).pipe(Mt)');
 fs.writeFileSync(desktopPath, desktop);
-// O renderer carrega o proprio catalogo i18n (fallback em ingles e pt-BR): fixa archive-opencode nos dois.
-for (const [asset, from] of [['main-BRR-kxQm.js', '"desktop.onboarding.defaultProject":`Default Project`'], ['br-3teUPwe1.js', '"desktop.onboarding.defaultProject":`Projeto Padrão`']]) {
-  const assetPath = path.join(outDir, 'renderer', 'assets', asset);
-  if (!fs.existsSync(assetPath)) fail('asset i18n ausente: ' + asset);
-  const text = fs.readFileSync(assetPath, 'utf8');
-  if (text.split(from).length - 1 !== 1) fail('rotulo defaultProject inesperado em ' + asset);
-  fs.writeFileSync(assetPath, text.replace(from, '"desktop.onboarding.defaultProject":`archive-opencode`'));
-}
-log('patch XDG_STATE_HOME + porta 3088 + projeto archive-opencode aplicados');
+log('patch XDG_STATE_HOME + porta 3088 + onboarding sem projeto padrao aplicados');
 
 // ---------- 4. Overlay ----------
 if (!fs.existsSync(path.join(overlay, 'main', 'archive-env.js'))) fail('overlay ausente em ' + overlay);
