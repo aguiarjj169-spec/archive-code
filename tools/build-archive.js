@@ -347,7 +347,7 @@ for (const file of walk(runtimeDst).filter(f => f.endsWith('.cjs') || f.endsWith
 }
 const skwEntry = path.join(runtimeDst, 'skw-cracker', 'dist', 'index.js');
 const skwSdk = path.join(runtimeDst, 'skw-cracker', 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json');
-if (!fs.existsSync(skwEntry) || !fs.existsSync(skwSdk)) fail('MCP SKW-CRACKER-V2 incompleto em runtime/skw-cracker (dist ou node_modules ausente)');
+if (!fs.existsSync(skwEntry) || !fs.existsSync(skwSdk)) fail('MCP SKW-CRACKER-V3 incompleto em runtime/skw-cracker (dist ou node_modules ausente)');
 for (const skillName of ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter']) {
   if (!fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', skillName, 'SKILL.md'))) fail('skill do pacote SKW ausente: ' + skillName);
 }
@@ -366,7 +366,9 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
   if (!fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', skillName, 'SKILL.md'))) fail('skill do pacote SKW v3 ausente: ' + skillName);
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
-if (!fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8').includes('SKW-CRACKER-V2')) fail('paths.cjs sem registro do SKW-CRACKER-V2');
+const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
+if (!pathsFinal.includes("SKW_MCP_NAME = 'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'")) fail('paths.cjs sem registro do SKW-CRACKER-V3 ou sem limpeza do SKW-CRACKER-V2 legado');
+if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes("SKW_MCP_NAME = 'SKW-CRACKER-V3'")) fail('archive-skills.cjs sem SKW_MCP_NAME V3');
 for (const rel of ['computer-use.cjs', 'computer-use.ps1', 'screen-stream.cjs', 'screen-stream.ps1', 'speech.cjs']) if (!fs.existsSync(path.join(runtimeDst, rel))) fail('helper ausente: ' + rel);
 const whisperDir = path.join(runtimeDst, 'whisper');
 for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll']) {
@@ -389,7 +391,7 @@ const streamPs1Final = fs.readFileSync(path.join(runtimeDst, 'screen-stream.ps1'
 if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes('/frame.jpg') || !streamPs1Final.includes('/stream')) fail('screen-stream.ps1 incompleto');
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
 if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectado; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
-log('runtime validado:', runtimeSkillsCount, 'skills, MCP archive-skills + SKW-CRACKER-V2 + computer-use');
+log('runtime validado:', runtimeSkillsCount, 'skills, MCP archive-skills + SKW-CRACKER-V3 + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
   const text = fs.readFileSync(file, 'utf8');
   if (OLD_BRAND_RE.test(text)) fail('marca antiga restante em ' + file);

@@ -1,7 +1,7 @@
 ---
 id: cracker-skw
 name: CRACKER SKW
-description: Skill legado/ponte do CRACKER SKW. O produto principal e o MCP em runtime\skw-cracker (MCP SKW-CRACKER-V2 embutido). Ative automaticamente quando o usuario mencionar CRACKER SKW, instalador MCP, fingerprint de protecao, interrogatorio de crack/RE, ou pedir para usar o CRACKER SKW mesmo sem palavra-chave exata. Prefira o MCP quando disponivel.
+description: Skill legado/ponte do CRACKER SKW. O produto principal e o MCP em runtime\skw-cracker (MCP SKW-CRACKER-V3 embutido). Ative automaticamente quando o usuario mencionar CRACKER SKW, instalador MCP, fingerprint de protecao, interrogatorio de crack/RE, ou pedir para usar o CRACKER SKW mesmo sem palavra-chave exata. Prefira o MCP quando disponivel.
 ---
 
 # CRACKER SKW

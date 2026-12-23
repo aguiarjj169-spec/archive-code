@@ -114,7 +114,7 @@ const tools = [
   },
   {
     name: 'project_sync',
-    description: 'Sincroniza as skills nativas e os MCPs archive-skills e SKW-CRACKER-V2 dentro de <root>/.opencode (idempotente).',
+    description: 'Sincroniza as skills nativas e os MCPs archive-skills e SKW-CRACKER-V3 dentro de <root>/.opencode (idempotente).',
     inputSchema: { type: 'object', additionalProperties: false, properties: { root: { type: 'string' } } }
   },
   {
@@ -473,7 +473,7 @@ function handle(msg) {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'archive-skills', version: '2.5.4' },
-        instructions: `Archive Code skill-pack MCP nativo (perfil ${profile}). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode e memory_* para a memória do projeto. O pacote CRACKER SKW roda no MCP SKW-CRACKER-V2.`
+        instructions: `Archive Code skill-pack MCP nativo (perfil ${profile}). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode e memory_* para a memória do projeto. O pacote CRACKER SKW roda no MCP SKW-CRACKER-V3.`
       } });
     } else if (method === 'ping') {
       send({ jsonrpc: '2.0', id, result: {} });

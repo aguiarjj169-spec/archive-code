@@ -1,5 +1,5 @@
 // Teste do runtime Archive Code: resolve caminhos, inicializa em diretorios temporarios,
-// confere conteudo semeado, sincronizacao .opencode, MCP nativo e MCP SKW-CRACKER-V2.
+// confere conteudo semeado, sincronizacao .opencode, MCP nativo e MCP SKW-CRACKER-V3.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -27,7 +27,8 @@ fs.writeFileSync(path.join(seed, 'opencode.json'), JSON.stringify({
   agents: { build: { model: 'demo/antigo' } },
   mcp: {
     [LEGACY_MCP_NAMES[0]]: { type: 'local', command: ['C:\\antigo\\legado-injector.exe', '--mcp', 'cheat'], enabled: true },
-    [LEGACY_MCP_NAMES[1]]: { type: 'local', command: ['C:\\antigo\\legado-mcp.cjs'], enabled: true }
+    [LEGACY_MCP_NAMES[1]]: { type: 'local', command: ['C:\\antigo\\legado-mcp.cjs'], enabled: true },
+    'SKW-CRACKER-V2': { type: 'local', command: ['C:\\antigo\\skw-v2\\dist\\index.js'], enabled: true }
   }
 }, null, 2));
 fs.writeFileSync(path.join(seed, 'cli.json'), JSON.stringify({ theme: { name: 'legado', mode: 'dark' } }, null, 2));
@@ -66,14 +67,15 @@ const cli = JSON.parse(fs.readFileSync(path.join(configDir, 'cli.json'), 'utf8')
 const agents = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 const settings = require(path.join(runtime, 'agents-settings.cjs'))(configDir);
 const mcp = config.mcp?.['archive-skills'];
-const skwMcp = config.mcp?.['SKW-CRACKER-V2'];
+const skwMcp = config.mcp?.['SKW-CRACKER-V3'];
 
 const project = path.join(tmp, 'projeto');
-fs.mkdirSync(project, { recursive: true });
+fs.mkdirSync(path.join(project, '.opencode'), { recursive: true });
+fs.writeFileSync(path.join(project, '.opencode', 'opencode.json'), JSON.stringify({ mcp: { 'SKW-CRACKER-V2': { type: 'local', command: ['antigo'], enabled: true } } }, null, 2));
 const sync = skillsLib.syncProject(project, paths);
 const projectConfig = JSON.parse(fs.readFileSync(path.join(project, '.opencode', 'opencode.json'), 'utf8'));
 const projectMcp = projectConfig.mcp?.['archive-skills'];
-const projectSkwMcp = projectConfig.mcp?.['SKW-CRACKER-V2'];
+const projectSkwMcp = projectConfig.mcp?.['SKW-CRACKER-V3'];
 const projectSkills = fs.readdirSync(path.join(project, '.opencode', 'skills'));
 
 const rpc = [
@@ -92,7 +94,7 @@ const routerText = byId(3)?.result?.content?.[0]?.text || '';
 const listText = byId(4)?.result?.content?.[0]?.text || '';
 const crackRouterText = byId(5)?.result?.content?.[0]?.text || '';
 
-// MCP CRACKER SKW (SKW-CRACKER-V2): servidor ESM proprio com SDK/zod em runtime/skw-cracker.
+// MCP CRACKER SKW (SKW-CRACKER-V3): servidor ESM proprio com SDK/zod em runtime/skw-cracker.
 const skwEntry = path.join(runtime, 'skw-cracker', 'dist', 'index.js');
 const skwRpc = [
   { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'archive-test', version: '1.0.0' } } },
@@ -160,6 +162,11 @@ const migrated = fs.readFileSync(agentsFile, 'utf8');
 const bootBackup = fs.existsSync(agentsFile + '.archive-boot-backup');
 // Restaura o AGENTS v3 limpo para o resto dos checks.
 fs.writeFileSync(agentsFile, fs.readFileSync(path.join(runtime, 'defaults', 'AGENTS.md'), 'utf8'));
+// AGENTS v3 existente com mencao ao MCP antigo: initialize renomeia so a mencao.
+fs.appendFileSync(agentsFile, '\nUse o MCP SKW-CRACKER-V2.\n');
+initialize(paths);
+const renamedAgents = fs.readFileSync(agentsFile, 'utf8');
+fs.writeFileSync(agentsFile, fs.readFileSync(path.join(runtime, 'defaults', 'AGENTS.md'), 'utf8'));
 
 // Maquina limpa sem seed do OpenCode: initialize cria o opencode.json com master e MCPs.
 const cleanRoot = path.join(tmp, 'limpo');
@@ -186,13 +193,14 @@ const checks = {
   pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
   legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
   legacyConfigServiceRemoved,
-  agents: agents.includes('ARCHIVE — BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:3') && agents.includes('archive-skills') && agents.includes('SKW-CRACKER-V2') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Em todo e qualquer pedido') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents),
+  agents: agents.includes('ARCHIVE — BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:3') && agents.includes('archive-skills') && agents.includes('SKW-CRACKER-V3') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Em todo e qualquer pedido') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2'),
+  agentsMcpRename: renamedAgents.includes('SKW-CRACKER-V3') && !renamedAgents.includes('SKW-CRACKER-V2'),
   agentsNoMojibake: !/Ã|Â|�/.test(agents),
   agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo e qualquer pedido'),
   agentDefaults: ['master.md', 'analisador.md'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'agents', n)) && fs.existsSync(path.join(configDir, 'agents', n)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', n)).equals(fs.readFileSync(path.join(configDir, 'agents', n)))) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
   agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === 'demo/antigo',
   cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
-  cleanConfigMcp: Array.isArray(cleanConfig.mcp?.['archive-skills']?.command) && cleanConfig.mcp['archive-skills'].command[1] === path.join(runtime, 'archive-mcp.cjs') && Array.isArray(cleanConfig.mcp?.['SKW-CRACKER-V2']?.command),
+  cleanConfigMcp: Array.isArray(cleanConfig.mcp?.['archive-skills']?.command) && cleanConfig.mcp['archive-skills'].command[1] === path.join(runtime, 'archive-mcp.cjs') && Array.isArray(cleanConfig.mcp?.['SKW-CRACKER-V3']?.command) && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
   agentsMigrated: migrated.includes('ARCHIVE-BOOT:3') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
@@ -245,13 +253,14 @@ const checks = {
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all'),
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]),
   skwMcpEmbedded: Array.isArray(skwMcp?.command) && skwMcp.command[0] === paths.node && skwMcp.command[1] === skwEntry && skwMcp.enabled === true,
+  skwLegacyRemoved: !config.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
   mcpPreserved: config.providers?.demo?.name === 'Demo',
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
   syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.includes('skw-master-orchestrator') && projectSkills.includes('game-cheat-memory-kit') && projectSkills.length >= 140 && sync.skills >= 140,
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer),
   syncSkwMcp: Array.isArray(projectSkwMcp?.command) && projectSkwMcp.command[0] === paths.node && projectSkwMcp.command[1] === skwEntry && projectSkwMcp.enabled === true,
-  syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.includes('archive-skills') && sync.mcp.includes('SKW-CRACKER-V2'),
+  syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.includes('archive-skills') && sync.mcp.includes('SKW-CRACKER-V3') && !sync.mcp.includes('SKW-CRACKER-V2'),
   mcpServerInit: initResult?.serverInfo?.name === 'archive-skills',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 33 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n)),
   mcpHumanInput: ['mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key'].every(n => {
@@ -265,7 +274,7 @@ const checks = {
   mcpExit: mcpRun.status === 0 && !mcpRun.error,
   skwMcpExists: fs.existsSync(skwEntry) && fs.existsSync(path.join(runtime, 'skw-cracker', 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json')),
   skwServerInit: skwInit?.serverInfo?.name === 'skw-crack-v3' && skwInit?.serverInfo?.version === '3.0.0',
-  skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'].every(n => skwTools.some(t => t.name === n)),
+  skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'ler_caso', 'sessao', 'painel', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'].every(n => skwTools.some(t => t.name === n)) && skwTools.length === 18,
   skwStatusCall: skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker'),
   skwExit: skwRun.status === 0 && !skwRun.error,
   exe: fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe')),

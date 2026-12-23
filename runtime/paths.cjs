@@ -12,10 +12,10 @@ const DEFAULT_PORT = 3088;
 const SERVICE_FILE = Buffer.from('c2VydmljZS1zcGlrZXJjb2RlLmpzb24=', 'base64').toString();
 // Nomes internos dos MCPs registrados no opencode.json (nao sao marca visivel).
 const MCP_NAME = 'archive-skills';
-const SKW_MCP_NAME = 'SKW-CRACKER-V2';
+const SKW_MCP_NAME = 'SKW-CRACKER-V3';
 // Identificadores de builds anteriores, usados so na limpeza de configuracao.
 const legacyName = encoded => Buffer.from(encoded, 'base64').toString();
-const LEGACY_MCP_NAMES = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw==')];
+const LEGACY_MCP_NAMES = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw=='), 'SKW-CRACKER-V2'];
 const LEGACY_MCP_COMMAND_RE = new RegExp(legacyName('c3Bpa2VyaW5qZWN0b3J8c3Bpa2VyLWluamVjdG9y'), 'i');
 const LEGACY_THEME_FILES = ['archiveopencode.json', legacyName('c3Bpa2VyY29kZS5qc29u'), legacyName('YXJ0aXZlLmpzb24=')];
 const LEGACY_PLUGIN_FILES = [legacyName('YXJ0aXZlLWFnZW50cy1jb250cm9sLmpz'), 'archiveopencode-agents-control.js', legacyName('c3Bpa2VyLWFnZW50cy1jb250cm9sLmpz')];
@@ -164,6 +164,11 @@ function initialize(paths) {
     }
     if (next && (!fs.existsSync(agentsTarget) || fs.readFileSync(agentsTarget, 'utf8') !== next)) fs.writeFileSync(agentsTarget, next, 'utf8');
   }
+  // AGENTS v3 ja existente e do operador: renomeia so a mencao ao MCP antigo do CRACKER SKW.
+  if (fs.existsSync(agentsTarget)) {
+    const currentAgents = fs.readFileSync(agentsTarget, 'utf8');
+    if (currentAgents.includes('SKW-CRACKER-V2')) fs.writeFileSync(agentsTarget, currentAgents.split('SKW-CRACKER-V2').join('SKW-CRACKER-V3'), 'utf8');
+  }
   copyOverwrite(path.join(defaults, 'agents'), path.join(paths.config, 'agents'));
   copyOverwrite(path.join(defaults, 'themes'), path.join(paths.config, 'themes'));
   for (const legacy of LEGACY_THEME_FILES) {
@@ -195,7 +200,7 @@ function initialize(paths) {
   if (!fs.existsSync(baseConfig) && !fs.existsSync(path.join(paths.config, 'opencode.jsonc'))) {
     fs.writeFileSync(baseConfig, JSON.stringify({}, null, 2) + '\n');
   }
-  // Aponta os MCPs locais: archive-skills (node + runtime/archive-mcp.cjs) e SKW-CRACKER-V2
+  // Aponta os MCPs locais: archive-skills (node + runtime/archive-mcp.cjs) e SKW-CRACKER-V3
   // (node + runtime/skw-cracker/dist/index.js). Remove registros legados de builds anteriores.
   embedMcpServer(paths);
   configureAgents(paths);

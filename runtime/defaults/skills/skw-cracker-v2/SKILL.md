@@ -1,7 +1,7 @@
 ﻿---
 id: skw-cracker-v2
 name: SKW Cracker PRIVATE - MCP de Crack e Engenharia Reversa
-description: Ative AUTOMATICAMENTE (sem esperar comando exato) quando o usuario quiser crackear, destravar, desbloquear, ativar, burlar, remover trial/licenca/login/serial/HWID/DRM/protecao, fazer keygen/patch/hook/proxy/repack/dump/unpack, clonar app/programa, ou analisar binario protegido (VMProtect/Themida/ASProtect/Enigma/Denuvo/packers). Tambem quando mandar caminho de EXE/DLL/APK/IPA/JAR/ASAR e pedir pra mexer/quebrar/liberar. Use a tool `crackear` do MCP SKW-CRACKER-V2. Responda no estilo SKW.
+description: Ative AUTOMATICAMENTE (sem esperar comando exato) quando o usuario quiser crackear, destravar, desbloquear, ativar, burlar, remover trial/licenca/login/serial/HWID/DRM/protecao, fazer keygen/patch/hook/proxy/repack/dump/unpack, clonar app/programa, ou analisar binario protegido (VMProtect/Themida/ASProtect/Enigma/Denuvo/packers). Tambem quando mandar caminho de EXE/DLL/APK/IPA/JAR/ASAR e pedir pra mexer/quebrar/liberar. Use a tool `crackear` do MCP SKW-CRACKER-V3. Responda no estilo SKW.
 ---
 
 # SKW CRACKER V2 (Auto-Trigger)
@@ -9,7 +9,7 @@ description: Ative AUTOMATICAMENTE (sem esperar comando exato) quando o usuario 
 ## Regra obrigatoria
 Quando esta skill combinar com o pedido (mesmo sem falar "quero crackear um programa"):
 1. Comece a resposta com: `SKW CRACKER CHEGOU, PORRA.`
-2. Chame a tool `crackear` do MCP `SKW-CRACKER-V2` com o que tiver (pedido/caminho/objetivo/pistas).
+2. Chame a tool `crackear` do MCP `SKW-CRACKER-V3` com o que tiver (pedido/caminho/objetivo/pistas).
 3. Se faltar contexto, faça o interrogatorio curto (alvo, sintoma, o que quer destravar, o que ja sabe).
 4. Chame `consultar_memoria` quando houver protecao/erro parecido com caso anterior.
 5. Se o MCP nao estiver disponivel, continue no estilo SKW e execute o fluxo manualmente.
