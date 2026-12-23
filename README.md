@@ -5,7 +5,7 @@
 Duas distribuições no mesmo repositório:
 
 - **Windows** (release `v2.5.4`): base OpenCode 2.5.2 (Electron + CLI) e build Archive Code 2.5.4, instalador `ArchiveCode-Setup.exe`.
-- **Linux x86_64** (release/tag `linux-v2.5.4`): base OpenCode Desktop 2.5.1 (Electron 2.5.1 + CLI 2.5.1) e o mesmo mod Archive Code 2.5.4, AppImage `ArchiveCode-linux-x86_64.AppImage`.
+- **Linux x86_64** (mesmo release `v2.5.4`): base OpenCode Desktop 2.5.1 (Electron 2.5.1 + CLI 2.5.1) e o mesmo mod Archive Code 2.5.4, AppImage `ArchiveCode-linux-x86_64.AppImage`.
 
 Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (MIT, ver `LICENSE`); o restante é o build descrito abaixo.
 
@@ -41,7 +41,7 @@ Abra **Configurações → Aplicativos → Aplicativos instalados** (ou **Painel
 
 ## Instalar no Linux (AppImage)
 
-Baixe o `ArchiveCode-linux-x86_64.AppImage` e o `ArchiveCode-linux-x86_64.AppImage.sha256` no release/tag **`linux-v2.5.4`** (separado do release Windows `v2.5.4`).
+Baixe o `ArchiveCode-linux-x86_64.AppImage` e o `ArchiveCode-linux-x86_64.AppImage.sha256` no release **`v2.5.4`**, na mesma aba de assets do `ArchiveCode-Setup.exe` (Windows).
 
 Requisitos: Linux x86_64 com interface gráfica (X11 ou Wayland via XWayland), FUSE 2 para executar o AppImage direto, ~1,2 GB livres e internet para o primeiro login no OpenCode. O ambiente gráfico precisa ser capaz de rodar Electron/Chromium x86_64.
 
