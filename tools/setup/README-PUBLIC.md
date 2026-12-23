@@ -8,13 +8,14 @@ Nada aqui é oficial do OpenCode nem da Cloudflare. O motor base é o OpenCode (
 
 Baixe o `ArchiveCode-Setup.exe` na aba **Releases** e execute. O instalador é um executável único com o payload embutido:
 
-1. O Windows pede permissão de administrador (UAC): clique **Sim**. A elevação é necessária para instalar o Cloudflare WARP por padrão; o Archive Code roda sem admin.
-2. Extrai para `%LOCALAPPDATA%\Programs\ArchiveOpencode` (instalação por usuário).
+1. Abre direto, sem administrador: a instalação é por usuário. Se o Windows SmartScreen avisar que o executável não é reconhecido (sem assinatura digital), clique em **Mais informações** → **Executar assim mesmo**.
+2. Extrai para `%LOCALAPPDATA%\Programs\ArchiveOpencode`.
 3. Cria os atalhos `Archive Code.lnk` na Área de Trabalho e no Menu Iniciar.
-4. Verifica o cliente **Cloudflare WARP** (`warp-cli.exe`); se faltar, baixa e instala o MSI oficial em silêncio (`msiexec /qn`). Sem internet o app instala igual e o WARP fica para depois (ou use `/no-warp`).
-5. Fecha um Archive Code que esteja rodando a partir do destino antes de sobrescrever.
+4. Registra o **Archive Code** em Aplicativos instalados / Programas e Recursos (`HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\ArchiveCode`), com `uninstall.exe` na pasta de instalação.
+5. Verifica o cliente **Cloudflare WARP** (`warp-cli.exe`); se faltar, baixa o MSI oficial e pede elevação (UAC) só para instalar o WARP em silêncio (`msiexec /qn`). Sem internet ou sem admin o app instala igual e o WARP fica para depois (ou use `/no-warp`).
+6. Fecha um Archive Code que esteja rodando a partir do destino antes de sobrescrever.
 
-Requisitos: Windows 10/11 x64, administrador para instalar, ~1,2 GB livres e internet para o primeiro login no OpenCode.
+Requisitos: Windows 10/11 x64, ~1,2 GB livres e internet para o primeiro login no OpenCode. Administrador só é necessário para instalar o Cloudflare WARP pelo setup.
 
 ### Opções de linha de comando
 
@@ -31,7 +32,7 @@ Exemplo: `ArchiveCode-Setup.exe /silent /dir=D:\ArchiveCode /no-shortcuts /no-wa
 
 ### Desinstalar
 
-Feche o app e apague a pasta de instalação e os atalhos `Archive Code.lnk`. Para remover os dados: `%APPDATA%\ai.archive.desktop` e `%USERPROFILE%\.config\archive`. O Cloudflare WARP, se instalado pelo setup, desinstala pelos Aplicativos do Windows.
+Abra **Configurações → Aplicativos → Aplicativos instalados** (ou **Painel de Controle → Programas e Recursos**), procure **Archive Code** e clique em Desinstalar. O `uninstall.exe` remove o programa, os atalhos e o registro de desinstalação, e pergunta se remove também os dados do usuário (`%APPDATA%\ai.archive.desktop` e `%USERPROFILE%\.config\archive`). Sem interface: `"%LOCALAPPDATA%\Programs\ArchiveOpencode\uninstall.exe" /silent` (acrescente `/purge` para apagar os dados também). O Cloudflare WARP, se instalado pelo setup, desinstala pelos Aplicativos do Windows.
 
 ## O que vem no build
 

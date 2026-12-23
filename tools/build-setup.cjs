@@ -103,8 +103,22 @@ try {
   }
   log('payload higienizado');
 
+  // ---------- 3.1 Compila o desinstalador que vai na raiz do payload ----------
+  const uninstallerSource = path.join(__dirname, 'setup', 'ArchiveCodeUninstall.cs');
+  if (!fs.existsSync(uninstallerSource)) fail('arquivo ausente: ' + uninstallerSource);
+  const uninstallerExe = path.join(stage, 'uninstall.exe');
+  const ucomp = run(csc, [
+    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001',
+    '/win32icon:' + icon,
+    '/out:' + uninstallerExe,
+    '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll',
+    uninstallerSource
+  ]);
+  if (ucomp.status !== 0) fail('csc do uninstall.exe falhou:\n' + (ucomp.stdout || '') + '\n' + (ucomp.stderr || ''));
+  log('uninstall.exe:', mb(fs.statSync(uninstallerExe).size));
+
   // ---------- 4. Zip do payload ----------
-  const top = ['archive-install-scope.txt', 'electron', 'LICENSE', 'README.md', 'runtime', 'shortcuts'].filter(n => fs.existsSync(path.join(stage, n)));
+  const top = ['archive-install-scope.txt', 'electron', 'LICENSE', 'README.md', 'runtime', 'shortcuts', 'uninstall.exe'].filter(n => fs.existsSync(path.join(stage, n)));
   const t0 = Date.now();
   const zipRes = run(tar, ['-a', '-c', '-f', zipPath, '-C', stage, ...top]);
   if (zipRes.status !== 0) fail('tar falhou ao criar o zip: ' + (zipRes.stderr || zipRes.stdout || '').slice(0, 600));
@@ -117,7 +131,7 @@ try {
   const stageFiles = walk(stage).map(f => path.relative(stage, f).replace(/\\/g, '/'));
   const missing = stageFiles.filter(rel => !entries.includes(rel));
   if (missing.length) fail('zip sem ' + missing.length + ' arquivos do stage, ex.: ' + missing.slice(0, 3).join(', '));
-  for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/screen-stream.cjs', 'shortcuts/ArchiveCode.vbs', 'LICENSE', 'README.md']) {
+  for (const must of ['electron/ArchiveCode.exe', 'runtime/node.exe', 'runtime/warp.cjs', 'runtime/screen-stream.cjs', 'shortcuts/ArchiveCode.vbs', 'uninstall.exe', 'LICENSE', 'README.md']) {
     if (!entries.includes(must)) fail('zip sem entrada obrigatoria: ' + must);
   }
   const badEntry = entries.find(e => /(^|\/)debug\.log$|skw-cracker\/data\/|warp-burned\.json/.test(e));

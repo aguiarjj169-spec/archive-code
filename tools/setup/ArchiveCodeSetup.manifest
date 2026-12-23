@@ -4,9 +4,9 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- O setup instala o Cloudflare WARP (MSI por maquina) por padrao; sem elevacao o
-             MSI falharia. O Archive Code em si continua rodando sem admin. -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>
+        <!-- Instalacao por usuario em %LOCALAPPDATA%, sem admin. O MSI do Cloudflare WARP,
+             quando preciso, e elevado sob demanda pelo proprio setup. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       </requestedPrivileges>
     </security>
   </trustInfo>

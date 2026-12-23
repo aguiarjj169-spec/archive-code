@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -12,6 +13,7 @@ using System.Net;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Archive Code Setup")]
 [assembly: AssemblyProduct("Archive Code")]
@@ -131,8 +133,12 @@ namespace ArchiveSetup
             "runtime\\plugins\\archive-agents-control.js",
             "runtime\\defaults\\agents\\master.md",
             "runtime\\defaults\\agents\\analisador.md",
-            "runtime\\defaults\\skills\\computer-use\\SKILL.md"
+            "runtime\\defaults\\skills\\computer-use\\SKILL.md",
+            "uninstall.exe"
         };
+
+        // Chave em HKCU (instalacao por usuario) exibida em Aplicativos / Programas e Recursos.
+        internal const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ArchiveCode";
 
         private static string Mb(long bytes)
         {
@@ -148,12 +154,12 @@ namespace ArchiveSetup
             string root = Path.GetPathRoot(installDir);
             if (string.IsNullOrEmpty(root)) throw new InvalidOperationException("Destino sem unidade: " + installDir);
 
+            long total = 0;
             using (Stream resource = Assembly.GetExecutingAssembly().GetManifestResourceStream(Program.ResourceName))
             {
                 if (resource == null) throw new InvalidOperationException("Payload ausente no instalador (payload.zip).");
                 using (ZipArchive zip = new ZipArchive(resource, ZipArchiveMode.Read, false))
                 {
-                    long total = 0;
                     int fileCount = 0;
                     foreach (ZipArchiveEntry entry in zip.Entries)
                     {
@@ -229,6 +235,8 @@ namespace ArchiveSetup
                     notes.Add("Atalhos: falha (" + ex.Message + ")");
                 }
             }
+
+            notes.Add(RegisterUninstall(installDir, total));
 
             if (options.NoWarp)
             {
@@ -319,6 +327,38 @@ namespace ArchiveSetup
             }
         }
 
+        // Grava a entrada de desinstalacao em HKCU: Aplicativos e Programas e Recursos
+        // listam "Archive Code" e chamam uninstall.exe.
+        private static string RegisterUninstall(string installDir, long installedBytes)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(UninstallKeyPath))
+                {
+                    if (key == null) return "Registro: chave de desinstalacao indisponivel";
+                    string uninstaller = Path.Combine(installDir, "uninstall.exe");
+                    key.SetValue("DisplayName", "Archive Code", RegistryValueKind.String);
+                    key.SetValue("DisplayVersion", Program.Version, RegistryValueKind.String);
+                    key.SetValue("Publisher", "Archive Code", RegistryValueKind.String);
+                    key.SetValue("Comments", "OpenCode modificado + Auto WARP, visao em tempo real e ditado local", RegistryValueKind.String);
+                    key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
+                    key.SetValue("DisplayIcon", Path.Combine(installDir, "shortcuts", "icon.ico") + ",0", RegistryValueKind.String);
+                    key.SetValue("UninstallString", "\"" + uninstaller + "\"", RegistryValueKind.String);
+                    key.SetValue("QuietUninstallString", "\"" + uninstaller + "\" /silent", RegistryValueKind.String);
+                    key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture), RegistryValueKind.String);
+                    key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, Math.Max(1024L, installedBytes / 1024L)), RegistryValueKind.DWord);
+                    key.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                    key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                    key.SetValue("URLInfoAbout", "https://github.com/aguiarjj169-spec/archive-code", RegistryValueKind.String);
+                }
+                return "Registro: Archive Code listado em Aplicativos/Programas e Recursos";
+            }
+            catch (Exception ex)
+            {
+                return "Registro: falha ao criar entrada de desinstalacao (" + ex.Message + ")";
+            }
+        }
+
         private static string EnsureWarp(Action<int, string> progress)
         {
             string cli = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Cloudflare", "Cloudflare WARP", "warp-cli.exe");
@@ -336,8 +376,9 @@ namespace ArchiveSetup
                 if (!File.Exists(msi) || new FileInfo(msi).Length < 1024 * 1024) return "WARP: download invalido; instale o Cloudflare WARP manualmente";
                 progress(-1, "Instalando Cloudflare WARP (msiexec /qn)...");
                 ProcessStartInfo psi = new ProcessStartInfo("msiexec.exe", "/i \"" + msi + "\" /qn /norestart");
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
+                // Setup roda sem admin: o MSI por maquina pede elevacao so aqui; recusar nao falha a instalacao.
+                psi.UseShellExecute = true;
+                psi.Verb = "runas";
                 using (Process p = Process.Start(psi))
                 {
                     if (!p.WaitForExit(600000))
@@ -347,6 +388,11 @@ namespace ArchiveSetup
                     }
                 }
                 return File.Exists(cli) ? "WARP: cliente instalado agora (ative o Auto WARP na barra do app)" : "WARP: MSI executado, warp-cli.exe nao encontrado; instale manualmente";
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) return "WARP: elevacao cancelada; instale o Cloudflare WARP manualmente";
+                return "WARP: falha ao instalar (" + ex.Message + "); instale o Cloudflare WARP manualmente";
             }
             catch (Exception ex)
             {
@@ -430,10 +476,9 @@ namespace ArchiveSetup
             {
                 try
                 {
-                    // O setup roda elevado (requireAdministrator); abrir o exe direto herdaria o
-                    // token de admin. O Explorer do usuario logado abre o app em integridade normal.
-                    ProcessStartInfo psi = new ProcessStartInfo("explorer.exe", "\"" + Path.Combine(options.InstallDir, "electron", "ArchiveCode.exe") + "\"");
+                    ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(options.InstallDir, "electron", "ArchiveCode.exe"));
                     psi.UseShellExecute = true;
+                    psi.WorkingDirectory = Path.Combine(options.InstallDir, "electron");
                     Process.Start(psi);
                 }
                 catch (Exception ex)
