@@ -142,6 +142,9 @@ namespace ArchiveUninstall
         private static void StopRunning(string installDir)
         {
             string prefix = Path.GetFullPath(installDir).TrimEnd('\\', '/') + "\\";
+            // O motor CLI roda da copia em %APPDATA%\ai.archive.desktop\cli\<versao> e os MCPs
+            // sao node.exe filhos usando runtime\node.exe; feche os dois grupos.
+            string cliPrefix = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ai.archive.desktop", "cli") + "\\";
             string[] names = new string[] { "ArchiveCode", "opencode-cli", "whisper-cli", "node" };
             foreach (string name in names)
             {
@@ -154,7 +157,10 @@ namespace ArchiveUninstall
                     {
                         string path = null;
                         try { path = p.MainModule.FileName; } catch { path = null; }
-                        if (path == null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (path == null) continue;
+                        bool inInstall = path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+                        bool ownCli = name == "opencode-cli" && path.StartsWith(cliPrefix, StringComparison.OrdinalIgnoreCase);
+                        if (!inInstall && !ownCli) continue;
                         if (name == "ArchiveCode")
                         {
                             p.CloseMainWindow();
@@ -170,7 +176,7 @@ namespace ArchiveUninstall
                     finally { try { p.Dispose(); } catch { } }
                 }
             }
-            Thread.Sleep(300);
+            Thread.Sleep(600);
         }
 
         private static void RemoveShortcuts()

@@ -264,7 +264,10 @@ namespace ArchiveSetup
         private static void StopRunning(string installDir, Action<int, string> progress)
         {
             string prefix = installDir + "\\";
-            string[] names = new string[] { "ArchiveCode", "opencode-cli" };
+            // O motor CLI se copia para %APPDATA%\ai.archive.desktop\cli\<versao> e roda de la,
+            // e os MCPs sao node.exe filhos segurando runtime\node.exe. Feche todos antes de extrair.
+            string cliPrefix = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ai.archive.desktop", "cli") + "\\";
+            string[] names = new string[] { "ArchiveCode", "opencode-cli", "whisper-cli", "node" };
             bool announced = false;
             foreach (string name in names)
             {
@@ -275,7 +278,10 @@ namespace ArchiveSetup
                 {
                     string path = null;
                     try { path = p.MainModule.FileName; } catch { path = null; }
-                    if (path == null || !path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (path == null) continue;
+                    bool inInstall = path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+                    bool ownCli = name == "opencode-cli" && path.StartsWith(cliPrefix, StringComparison.OrdinalIgnoreCase);
+                    if (!inInstall && !ownCli) continue;
                     if (!announced)
                     {
                         progress(-1, "Fechando Archive Code em execucao (" + installDir + ")...");
@@ -295,9 +301,10 @@ namespace ArchiveSetup
                         p.WaitForExit(5000);
                     }
                     catch { }
+                    finally { try { p.Dispose(); } catch { } }
                 }
             }
-            if (announced) System.Threading.Thread.Sleep(600);
+            if (announced) System.Threading.Thread.Sleep(800);
         }
 
         private static void CreateShortcuts(string installDir)
