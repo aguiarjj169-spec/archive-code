@@ -361,7 +361,10 @@ const thoxUiSkill = fs.readFileSync(path.join(runtimeDst, 'defaults', 'skills', 
 if (thoxUiSkill.charCodeAt(0) === 0xFEFF || /\uFFFD/.test(thoxUiSkill)) fail('thox-ui/SKILL.md com BOM ou caractere invalido');
 if (!fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', 'thox-ui', 'references', 'validacao-lunx-referencia.png'))) fail('referencia Lunx do thox-ui ausente');
 const runtimeSkillsCount = fs.readdirSync(path.join(runtimeDst, 'defaults', 'skills'), { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', e.name, 'SKILL.md'))).length;
-if (runtimeSkillsCount < 103) fail('esperadas 103 skills em runtime/defaults/skills, encontradas ' + runtimeSkillsCount);
+if (runtimeSkillsCount < 140) fail('esperadas 140 skills em runtime/defaults/skills, encontradas ' + runtimeSkillsCount);
+for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'autohotkey-autoit-script-crack', 'binary-diffing-update-port', 'frida-hook-recipes', 'game-cheat-memory-kit', 'x64dbg-workflow-pack']) {
+  if (!fs.existsSync(path.join(runtimeDst, 'defaults', 'skills', skillName, 'SKILL.md'))) fail('skill do pacote SKW v3 ausente: ' + skillName);
+}
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 if (!fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8').includes('SKW-CRACKER-V2')) fail('paths.cjs sem registro do SKW-CRACKER-V2');
 for (const rel of ['computer-use.cjs', 'computer-use.ps1', 'screen-stream.cjs', 'screen-stream.ps1', 'speech.cjs']) if (!fs.existsSync(path.join(runtimeDst, rel))) fail('helper ausente: ' + rel);
@@ -385,7 +388,7 @@ if (!cuPs1Final.includes('ArchiveNative') || !cuPs1Final.includes("'window_list'
 const streamPs1Final = fs.readFileSync(path.join(runtimeDst, 'screen-stream.ps1'), 'utf8');
 if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes('/frame.jpg') || !streamPs1Final.includes('/stream')) fail('screen-stream.ps1 incompleto');
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
-if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('ip-burned') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v2 incompleto');
+if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectado; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
 log('runtime validado:', runtimeSkillsCount, 'skills, MCP archive-skills + SKW-CRACKER-V2 + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
   const text = fs.readFileSync(file, 'utf8');
@@ -414,7 +417,7 @@ if (!customCssFinal.includes('.archive-autowarp')) fail('Auto WARP sem estilo no
 if (!customMainFinal.includes("ipcMain.handle('archive:speech-status'") || !customMainFinal.includes("ipcMain.handle('archive:speech-transcribe'") || !customMainFinal.includes("'speech.cjs'")) fail('ditado por voz sem handlers no main');
 if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPreloadFinal.includes("invoke('archive:speech-transcribe'")) fail('ditado por voz sem ponte no preload');
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
-if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address || !state.Changed")) fail('renderer sem fila de envio do ditado ou checagem de IP do Auto WARP');
+if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Não foi possível trocar o IP do WARP') || customRendererFinal.includes('Continuação não enviada')) fail('renderer sem fila de envio do ditado ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

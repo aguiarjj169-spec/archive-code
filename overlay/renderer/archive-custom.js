@@ -2,9 +2,11 @@
   const api = window.archive;
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
-  let settings, original, toastTimer, rotating = false;
+  let settings, original, toastTimer, toastOutTimer, rotating = false;
 
   function toast(message, duration = 7000) {
+    clearTimeout(toastTimer);
+    clearTimeout(toastOutTimer);
     document.getElementById('archive-toast')?.remove();
     const el = document.createElement('div');
     el.id = 'archive-toast';
@@ -12,7 +14,7 @@
     el.setAttribute('role', 'status');
     el.textContent = message;
     document.body.append(el);
-    clearTimeout(toastTimer);
+    if (duration > 400) toastOutTimer = setTimeout(() => el.classList.add('archive-toast-out'), duration - 220);
     toastTimer = setTimeout(() => el.remove(), duration);
   }
 
@@ -266,6 +268,211 @@
     });
   }
 
+  // ---------------------------------------------------------------- Menu nativo e Configurações
+  // O menu nativo do app (Arquivo/Editar/Visualizar/…) fica escondido: a barra do Archive Code
+  // cobre as ações usadas e o modal de Configurações concentra IP e ditado. O menu continua
+  // acessível pelo botão "Abrir Configurações do app" no modal (e pelo atalho Ctrl+,).
+  function hideNativeMenu() {
+    // So o gatilho do menu do app na barra de titulo. Outros dropdowns do app (anexar,
+    // agente, variante do modelo) tambem usam id dropdownmenu-*-trigger e continuam visiveis.
+    document.querySelectorAll('[data-slot="titlebar-v2"] [id^="dropdownmenu-"][id$="-trigger"]').forEach(trigger => {
+      if ((trigger.getAttribute('aria-label') || '') !== 'Menu do Archive') return;
+      const host = trigger.closest('[data-component="desktop-icon-button"]') || trigger;
+      if (host.dataset.archiveHidden === 'true') return;
+      host.dataset.archiveHidden = 'true';
+      trigger.tabIndex = -1;
+      trigger.setAttribute('aria-hidden', 'true');
+    });
+  }
+
+  function fireMenuEvent(el, type) {
+    const r = el.getBoundingClientRect();
+    const x = r.width > 0 ? r.left + r.width / 2 : 0;
+    const y = r.height > 0 ? r.top + r.height / 2 : 0;
+    const base = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
+    if (type === 'pointerdown' || type === 'pointerup' || type === 'pointerover' || type === 'pointermove') el.dispatchEvent(new PointerEvent(type, base));
+    else el.dispatchEvent(new MouseEvent(type, base));
+  }
+
+  // Abre o menu nativo e aciona Arquivo > Configurações. O submenu abre por hover com
+  // atraso variável (Radix), então espera o item aparecer em vez de usar tempo fixo.
+  async function openNativeSettings() {
+    const waitUntil = async (check, timeoutMs) => {
+      const end = Date.now() + timeoutMs;
+      do { if (check()) return true; await sleep(90); } while (Date.now() < end);
+      return check();
+    };
+    const trigger = document.querySelector('[data-slot="titlebar-v2"] [id^="dropdownmenu-"][id$="-trigger"][aria-label="Menu do Archive"]');
+    if (!trigger) return false;
+    if (trigger.getAttribute('aria-expanded') !== 'true') {
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) fireMenuEvent(trigger, type);
+      if (!await waitUntil(() => trigger.getAttribute('aria-expanded') === 'true', 1500)) return false;
+    }
+    const items = () => [...document.querySelectorAll('[role="menuitem"]')];
+    const labelOf = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const configItem = () => items().find(el => /^Configurações/.test(labelOf(el)));
+    for (let attempt = 0; attempt < 3 && !configItem(); attempt++) {
+      const arquivo = items().find(el => /^Arquivo$/.test(labelOf(el)));
+      if (!arquivo) break;
+      for (const type of ['pointerover', 'pointermove', 'pointerdown']) fireMenuEvent(arquivo, type);
+      await waitUntil(() => !!configItem(), 900);
+    }
+    const config = configItem();
+    if (!config) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return false;
+    }
+    for (const type of ['pointerover', 'pointermove', 'pointerdown', 'pointerup', 'click']) fireMenuEvent(config, type);
+    return waitUntil(() => !!document.querySelector('.settings-sidebar, aside.settings-sidebar'), 2500);
+  }
+
+  function openConfigModal() {
+    document.querySelectorAll('.archive-modal').forEach(closeModal);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-config-modal';
+    dialog.innerHTML = `
+      <h2>Archive Code · Configurações</h2>
+      <p>Troca de IP, modelo do ditado e atalho para as configurações do aplicativo. Tudo fica salvo no perfil do Archive Code.</p>
+      <section class="archive-config-section">
+        <h3>Troca de IP</h3>
+        <div class="archive-config-choices" role="radiogroup" aria-label="Método de troca de IP">
+          <label class="archive-choice"><input type="radio" name="archive-ip-method" value="warp"><span><strong>Cloudflare WARP</strong><small>Reconecta e troca o IP; se o IP não mudar, alterna a chave do túnel e endpoints alternativos até conseguir, sem mensagens falsas de falha.</small></span></label>
+          <label class="archive-choice"><input type="radio" name="archive-ip-method" value="custom"><span><strong>Comando próprio</strong><small>Roda o comando que você configurar para trocar o IP e confirma o IP novo pela sonda Cloudflare.</small></span></label>
+        </div>
+        <div class="archive-config-custom" hidden>
+          <label>Comando para trocar o IP
+            <textarea class="archive-config-command" rows="2" placeholder="ex.: &quot;C:\\Tools\\meu-rotador.exe&quot; --next" spellcheck="false"></textarea>
+          </label>
+          <label>Comando para restaurar a internet normal (opcional)
+            <textarea class="archive-config-restore" rows="2" placeholder="executado depois da troca e ao clicar em Internet normal" spellcheck="false"></textarea>
+          </label>
+        </div>
+        <div class="archive-inline-actions">
+          <button type="button" class="archive-config-rotate">Trocar IP agora</button>
+          <span class="archive-config-status" aria-live="polite"></span>
+        </div>
+      </section>
+      <section class="archive-config-section">
+        <h3>Ditado por voz</h3>
+        <label>Modelo do ditado
+          <select class="archive-config-model">
+            <option value="small">small — padrão, rápido e fiel</option>
+            <option value="large">large — final mais preciso (parciais com small)</option>
+            <option value="base">base — mais rápido, menos preciso</option>
+          </select>
+        </label>
+        <p class="archive-config-speech">Verificando o motor do ditado…</p>
+      </section>
+      <footer>
+        <button type="button" class="archive-config-native" title="Abre as configurações completas do aplicativo (também em Ctrl+,)">Abrir Configurações do app</button>
+        <span class="archive-jb-spacer"></span>
+        <button type="button" class="archive-cancel">Fechar</button>
+        <button type="button" class="archive-primary archive-config-save">Salvar</button>
+      </footer>`;
+
+    const radios = [...dialog.querySelectorAll('input[name="archive-ip-method"]')];
+    const customBox = dialog.querySelector('.archive-config-custom');
+    const commandInput = dialog.querySelector('.archive-config-command');
+    const restoreInput = dialog.querySelector('.archive-config-restore');
+    const rotateBtn = dialog.querySelector('.archive-config-rotate');
+    const statusEl = dialog.querySelector('.archive-config-status');
+    const modelSelect = dialog.querySelector('.archive-config-model');
+    const speechEl = dialog.querySelector('.archive-config-speech');
+    const btnNative = dialog.querySelector('.archive-config-native');
+    const btnClose = dialog.querySelector('.archive-cancel');
+    const btnSave = dialog.querySelector('.archive-config-save');
+    let busy = false;
+
+    function syncCustom() {
+      const method = radios.find(r => r.checked)?.value || 'warp';
+      customBox.hidden = method !== 'custom';
+    }
+    function values() {
+      return {
+        ipMethod: radios.find(r => r.checked)?.value === 'custom' ? 'custom' : 'warp',
+        ipCommand: commandInput.value.trim(),
+        ipRestore: restoreInput.value.trim(),
+        dictationModel: modelSelect.value
+      };
+    }
+    function setBusy(value) {
+      busy = value;
+      [rotateBtn, btnSave, btnNative, btnClose].forEach(b => { b.disabled = value; });
+    }
+    function fill() {
+      const method = settings?.ipMethod === 'custom' ? 'custom' : 'warp';
+      radios.forEach(r => { r.checked = r.value === method; });
+      commandInput.value = settings?.ipCommand || '';
+      restoreInput.value = settings?.ipRestore || '';
+      modelSelect.value = ['small', 'large', 'base'].includes(settings?.dictationModel) ? settings.dictationModel : 'small';
+      syncCustom();
+    }
+    async function loadSpeech() {
+      try {
+        const info = await api.speechStatus();
+        const d = info?.dictation || {};
+        speechEl.textContent = d.available === false
+          ? 'Ditado indisponível: ' + (info?.binaryExists === false ? 'whisper-cli ausente' : 'modelo do Whisper ausente') + '. Rode tools/whisper-setup.js.'
+          : 'Pronto. Final: ' + (d.model || '—') + ' · parciais: ' + (d.partialModel || '—') + ' (modelo salvo: ' + (d.setting || 'small') + ').';
+      } catch (error) { speechEl.textContent = 'Não foi possível ler o ditado: ' + (error?.message || String(error)); }
+    }
+    async function saveValues(showToast) {
+      const next = await api.save(values());
+      apply(next);
+      if (showToast) toast('Configurações salvas.', 5000);
+      return next;
+    }
+
+    radios.forEach(r => { r.onchange = syncCustom; });
+    btnClose.onclick = () => closeModal(dialog);
+    btnNative.onclick = async () => {
+      if (busy) return;
+      closeModal(dialog);
+      const opened = await openNativeSettings();
+      if (!opened) toast('Não foi possível abrir as Configurações do app. Use o atalho Ctrl+,', 10000);
+    };
+    btnSave.onclick = async () => {
+      if (busy) return;
+      if (values().ipMethod === 'custom' && !values().ipCommand) return toast('Preencha o comando de troca de IP ou escolha Cloudflare WARP.', 8000);
+      setBusy(true);
+      try { await saveValues(true); closeModal(dialog); }
+      catch (error) { toast('Configurações: ' + (error?.message || String(error)), 12000); }
+      finally { setBusy(false); }
+    };
+    rotateBtn.onclick = async () => {
+      if (busy) return;
+      const v = values();
+      if (v.ipMethod === 'custom' && !v.ipCommand) return toast('Preencha o comando de troca de IP antes de trocar.', 8000);
+      setBusy(true);
+      statusEl.textContent = 'Trocando o IP…';
+      try {
+        await saveValues(false);
+        const state = await api.rotate();
+        const ok = state?.Reason === 'ok' && !!state.Address;
+        const moved = ok && state.PreviousAddress && state.PreviousAddress !== state.Address
+          ? state.PreviousAddress + ' → ' + state.Address
+          : (ok ? state.Address : '');
+        const message = ok
+          ? (state.PreviousAddress && state.PreviousAddress !== state.Address ? 'IP trocado: ' + moved : 'WARP reconectado · IP atual: ' + state.Address)
+          : (state?.Message || 'A troca de IP não confirmou o novo endereço.');
+        statusEl.textContent = message;
+        toast(message, ok ? 7000 : 12000);
+        await warpStatus();
+      } catch (error) {
+        statusEl.textContent = 'Falha: ' + (error?.message || String(error));
+        toast('Trocar IP: ' + (error?.message || String(error)), 12000);
+      } finally { setBusy(false); }
+    };
+    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
+
+    fill();
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('input[name="archive-ip-method"]:checked')?.focus();
+    loadSpeech();
+    api.get().then(value => { if (dialog.isConnected && !busy) { apply(value); fill(); } }).catch(() => {});
+  }
+
   function editorFor(anchor) {
     return anchor?.closest('[data-component="composer"]')?.querySelector('[data-component="composer-editor"][contenteditable=true]');
   }
@@ -309,9 +516,12 @@
     document.querySelectorAll('.archive-rotate').forEach(button => { button.textContent = 'Trocando…'; });
     try {
       const state = await api.rotate();
-      const ok = state?.Reason === 'ok';
-      const moved = ok && state.Address ? ' (' + (state.PreviousAddress ? state.PreviousAddress + ' → ' : '') + state.Address + ')' : '';
-      toast(ok ? 'IP novo verificado' + moved : 'Não foi possível trocar o IP do WARP.' + (state?.Message ? ' ' + state.Message : ''), ok ? 6000 : 12000);
+      const ok = state?.Reason === 'ok' && !!state.Address;
+      const trocado = ok && state.PreviousAddress && state.PreviousAddress !== state.Address;
+      const moved = ok ? (trocado ? ' (' + state.PreviousAddress + ' → ' + state.Address + ')' : ' (' + state.Address + ')') : '';
+      toast(ok
+        ? (trocado ? 'IP trocado' + moved : 'WARP reconectado' + moved)
+        : (state?.Message || 'A troca de IP não confirmou o novo endereço.'), ok ? 6000 : 10000);
       await warpStatus();
     }
     catch (error) { toast('WarpRotate: ' + (error?.message || String(error)), 12000); }
@@ -413,9 +623,9 @@
 
   // ---------------------------------------------------------------- Auto WARP
   // Ao aparecer a mensagem de limite grátis no chat (linha Error no fim da timeline) com o
-  // toggle ligado: fecha o aviso de upsell, troca o IP do Cloudflare WARP e, quando o IP muda,
-  // envia a continuação pelo compositor. Falha em qualquer etapa só reagenda a tentativa: o
-  // ciclo insiste até o IP novo ser confirmado e a mensagem sair, ou até o toggle ser desligado.
+  // toggle ligado: fecha o aviso de upsell, troca o IP do Cloudflare WARP e envia a
+  // continuação pelo compositor. Qualquer etapa que ainda não esteja pronta só reagenda a
+  // tentativa: o ciclo insiste até a mensagem sair, ou até o toggle ser desligado.
   // O estado do toggle fica gravado no perfil (main).
   const AUTO_WARP_MESSAGE = 'Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir.';
   const AUTO_WARP_LIMIT = /Voc[eê] usou as mensagens gratuitas de hoje|Limite de uso gratuito excedido|Limite gratuito atingido|FreeUsageLimitError|You['’]ve used today['’]s free messages|Free limit reached|Free usage exceeded/i;
@@ -532,8 +742,8 @@
         autoWarpLog('rotação falhou; nova tentativa em instantes:', error?.message || String(error));
         return { verified: null, sent: false };
       }
-      if (!state || state.Reason !== 'ok' || !state.Address || !state.Changed) {
-        autoWarpLog('IP não mudou; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
+      if (!state || state.Reason !== 'ok' || !state.Address) {
+        autoWarpLog('rotação sem confirmação; nova tentativa em instantes:', JSON.stringify({ Reason: state?.Reason, Changed: state?.Changed, Address: state?.Address, PreviousAddress: state?.PreviousAddress, Strategy: state?.Strategy, Attempts: state?.Attempts, Probe: state?.Probe, Message: state?.Message }));
         return { verified: null, sent: false };
       }
       autoWarpLog('rotação:', JSON.stringify({ Address: state.Address, PreviousAddress: state.PreviousAddress, Changed: state.Changed, Reason: state.Reason, Strategy: state.Strategy, Attempts: state.Attempts, Probe: state.Probe, Message: state.Message }));
@@ -582,7 +792,7 @@
           autoWarpHandled.add(key);
           if (autoWarpHandled.size > 300) autoWarpHandled.delete(autoWarpHandled.values().next().value);
           autoWarpLog('continuação enviada:', JSON.stringify({ key, address: verified.Address, previous: verified.PreviousAddress, strategy: verified.Strategy, attempts: verified.Attempts, probe: verified.Probe }));
-          const trocado = verified.PreviousAddress
+          const trocado = verified.PreviousAddress && verified.Address && verified.PreviousAddress !== verified.Address
             ? 'IP trocado (' + verified.PreviousAddress + ' → ' + verified.Address + ')'
             : 'WARP em ' + (verified.Address || '?');
           toast('Auto WARP: ' + trocado + '. Continuação enviada.', 20000);
@@ -605,23 +815,33 @@
   // main (IPC archive:speech-transcribe -> whisper.cpp local), que corta silencio, normaliza
   // pela energia da fala e transcreve com o modelo grande + beam search + prompt em pt-BR.
   const MIC_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg>';
+  const SETTINGS_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.88z"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
   const SPIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
   const MIC_STATES = {
-    idle: { label: 'Ditar por voz', title: 'Ditar por voz: fale o prompt e o Archive Code transcreve no compositor (whisper.cpp local, modelo grande em pt-BR)', icon: MIC_ICON },
+    idle: { label: 'Ditar por voz', title: 'Ditar por voz: fale o prompt e o Archive Code transcreve no compositor (whisper.cpp local; o texto parcial aparece durante a fala)', icon: MIC_ICON },
     starting: { label: 'Abrindo microfone', title: 'Abrindo o microfone…', icon: SPIN_ICON },
-    recording: { label: 'Parar gravação e transcrever', title: 'Gravando… clique para parar e transcrever o prompt', icon: STOP_ICON },
-    transcribing: { label: 'Transcrevendo áudio', title: 'Transcrevendo o áudio com o whisper.cpp local…', icon: SPIN_ICON }
+    recording: { label: 'Parar gravação e transcrever', title: 'Gravando… o texto parcial aparece acima do compositor; clique para parar e confirmar o texto final', icon: STOP_ICON },
+    transcribing: { label: 'Transcrevendo áudio', title: 'Confirmando o texto final com o whisper.cpp local…', icon: SPIN_ICON }
   };
   const DICTATION_MAX_MS = 180000;
   // ScriptProcessor entrega blocos de 4096 amostras (~85 ms a 48 kHz): ao parar, espera uma
   // cauda para o ultimo bloco chegar antes de cortar tracks/contexto.
   const DICTATION_TAIL_MS = 350;
   const DICTATION_FRAME = 4096;
+  // Blocos de ~0,3 s vao ao hub parcial do main, que reamostra para 16 kHz, decodifica com o
+  // modelo rapido e devolve o texto acumulado enquanto a fala acontece.
+  const DICTATION_HUB_BLOCK_S = 0.30;
+  const DICTATION_HUB_MAX_QUEUE = 12;
   const MIC_DEVICE_KEY = 'archive.micDeviceId';
   const MIC_LABEL_KEY = 'archive.micLabel';
-  const dictation = { state: 'idle', stream: null, ctx: null, source: null, highpass: null, proc: null, mute: null, timer: 0, chunks: [], frames: 0, sampleRate: 48000 };
+  const dictation = {
+    state: 'idle', stream: null, ctx: null, source: null, highpass: null, proc: null, mute: null, timer: 0,
+    chunks: [], frames: 0, sampleRate: 48000,
+    hubId: '', hubRate: 16000, hubPending: [], hubQueue: [], hubInflight: false, hubModel: '', partialText: ''
+  };
   let dictationPendingSend = false;
+  let dictationPreview = null;
   const dictationLog = (...args) => console.info('[Archive][Ditado]', ...args);
 
   function micPreference(key) {
@@ -674,6 +894,115 @@
   function setDictationState(state) {
     dictation.state = state;
     applyDictationButtons();
+    updateDictationPreview();
+  }
+
+  // ---- Streaming: blocos PCM ao hub parcial do main ----
+  function enqueueDictationHub(samples, rate) {
+    if (!dictation.hubId || !samples?.length) return;
+    dictation.hubPending.push(samples);
+    hubFlushPacket(false);
+  }
+
+  function hubFlushPacket(force) {
+    if (!dictation.hubId || !dictation.hubPending.length) return;
+    const rate = dictation.hubRate || dictation.sampleRate || 48000;
+    const target = Math.max(1024, Math.round(rate * DICTATION_HUB_BLOCK_S));
+    let total = 0;
+    for (const chunk of dictation.hubPending) total += chunk.length;
+    if (!force && total < target) return;
+    const merged = new Float32Array(total);
+    let offset = 0;
+    for (const chunk of dictation.hubPending) { merged.set(chunk, offset); offset += chunk.length; }
+    dictation.hubPending = [];
+    if (!total || !dictation.hubId) return;
+    const packet = { pcm16Base64: encodePcm16Base64(floatToPcm16(merged, total)), sampleRate: rate };
+    if (dictation.hubQueue.length >= DICTATION_HUB_MAX_QUEUE) dictation.hubQueue.shift();
+    dictation.hubQueue.push(packet);
+    pumpDictationHub();
+  }
+
+  function pumpDictationHub() {
+    if (dictation.hubInflight || !dictation.hubId || !api.dictationPush || !dictation.hubQueue.length) return;
+    const id = dictation.hubId;
+    const packet = dictation.hubQueue.shift();
+    dictation.hubInflight = true;
+    api.dictationPush({ id, ...packet })
+      .then(result => {
+        if (result && result.ok === false && result.code !== 'NO_SESSION') dictationLog('push parcial recusado:', result.code || '', result.error || '');
+      })
+      .catch(error => dictationLog('push parcial falhou:', error?.message || String(error)))
+      .finally(() => {
+        dictation.hubInflight = false;
+        if (dictation.hubId && dictation.hubQueue.length) pumpDictationHub();
+      });
+  }
+
+  function cancelDictationHub() {
+    const id = dictation.hubId;
+    dictation.hubId = '';
+    dictation.hubPending = [];
+    dictation.hubQueue = [];
+    dictation.partialText = '';
+    if (id && api.dictationCancel) {
+      try { api.dictationCancel({ id }).catch(() => {}); } catch {}
+    }
+  }
+
+  // ---- Preview do ditado acima do compositor (parcial durante a fala) ----
+  function dictationPreviewEl() {
+    if (dictationPreview && dictationPreview.isConnected) return dictationPreview;
+    const el = document.createElement('div');
+    el.id = 'archive-dictation-preview';
+    el.className = 'archive-dictation-preview';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    el.innerHTML = '<div class="archive-dictation-head"><span class="archive-dictation-dot" aria-hidden="true"></span><span class="archive-dictation-label"></span><span class="archive-dictation-meta"></span></div><div class="archive-dictation-text"></div>';
+    document.body.append(el);
+    dictationPreview = el;
+    return el;
+  }
+
+  function placeDictationPreview() {
+    const el = dictationPreview;
+    if (!el || !el.isConnected) return;
+    const form = document.querySelector('form[data-component="composer"]');
+    if (!form) return;
+    const rect = form.getBoundingClientRect();
+    const width = Math.max(260, Math.min(rect.width, innerWidth - 24));
+    el.style.left = Math.round(Math.max(12, rect.left + (rect.width - width) / 2)) + 'px';
+    el.style.width = Math.round(width) + 'px';
+    el.style.top = '';
+    el.style.bottom = '';
+    const height = el.offsetHeight || 72;
+    if (rect.top - height - 10 >= 8) el.style.top = Math.round(rect.top - height - 10) + 'px';
+    else el.style.bottom = Math.round(Math.max(8, innerHeight - rect.bottom + height + 10)) + 'px';
+  }
+
+  function updateDictationPreview() {
+    const active = dictation.state === 'recording' || dictation.state === 'transcribing';
+    if (!active) {
+      if (dictationPreview) { dictationPreview.remove(); dictationPreview = null; }
+      return;
+    }
+    const el = dictationPreviewEl();
+    const recording = dictation.state === 'recording';
+    el.dataset.state = dictation.state;
+    el.querySelector('.archive-dictation-label').textContent = recording ? 'Ouvindo…' : 'Finalizando o ditado…';
+    el.querySelector('.archive-dictation-meta').textContent = recording
+      ? (dictation.hubId ? 'transcrevendo enquanto você fala' : 'transcreve ao parar')
+      : (dictation.partialText ? 'confirmando o texto final' : 'transcrevendo o áudio');
+    const box = el.querySelector('.archive-dictation-text');
+    const text = dictation.partialText.trim();
+    if (text) {
+      box.textContent = text;
+      box.dataset.empty = 'false';
+      box.scrollTop = box.scrollHeight;
+    } else {
+      box.textContent = recording ? 'Fale o prompt… o texto aparece aqui durante a fala.' : 'Aguarde o texto final…';
+      box.dataset.empty = 'true';
+    }
+    placeDictationPreview();
   }
 
   function cleanupDictationAudio() {
@@ -788,17 +1117,19 @@
     let micStatus;
     try { micStatus = await api.speechStatus(); }
     catch (error) { setDictationState('idle'); return toast('Ditado: ' + (error?.message || String(error)), 12000); }
-    if (!micStatus?.available) {
+    const dict = micStatus?.dictation || {};
+    const ready = !!micStatus?.binaryExists && (dict.available === undefined ? !!micStatus?.modelExists : !!dict.available);
+    if (!ready) {
       setDictationState('idle');
-      const detail = micStatus && micStatus.binaryExists === false
+      const detail = micStatus?.binaryExists === false
         ? 'binário whisper-cli ausente'
-        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime/whisper/models');
+        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime/whisper/models') + (dict.setting ? ' (modelo ' + dict.setting + ')' : '');
       return toast('Ditado indisponível: ' + detail + '. Rode tools/whisper-setup.js para instalar.', 14000);
     }
     try {
       const stream = await openMicStream();
       const track = stream.getAudioTracks()[0];
-      const settings = track?.getSettings?.() || {};
+      const trackSettings = track?.getSettings?.() || {};
       if (!micPreference(MIC_DEVICE_KEY) && track?.label) saveMicPreference(undefined, track.label);
       const Ctx = window.AudioContext || window.webkitAudioContext;
       const ctx = new Ctx();
@@ -812,8 +1143,22 @@
       const mute = ctx.createGain();
       mute.gain.value = 0;
       dictation.stream = stream; dictation.ctx = ctx; dictation.source = source; dictation.highpass = highpass; dictation.proc = proc; dictation.mute = mute;
-      dictation.chunks = []; dictation.frames = 0; dictation.sampleRate = ctx.sampleRate || settings.sampleRate || 48000;
+      dictation.chunks = []; dictation.frames = 0; dictation.sampleRate = ctx.sampleRate || trackSettings.sampleRate || 48000;
       dictationPendingSend = false;
+      dictation.hubId = ''; dictation.hubPending = []; dictation.hubQueue = []; dictation.partialText = ''; dictation.hubModel = '';
+      // Parciais em streaming: a sessao comeca junto com a fala e o texto aparece acima do
+      // compositor enquanto o modelo rapido decodifica. Sem sessao, o ditado transcreve so no final.
+      if (api.dictationStart) {
+        try {
+          const started = await api.dictationStart({ language: 'pt', dictationModel: settings?.dictationModel });
+          if (started?.ok && started.id) {
+            dictation.hubId = started.id;
+            dictation.hubModel = started.model || '';
+            dictationLog('parciais ativos | modelo parcial:', started.partialModel || started.model, '| ajuste:', started.setting);
+          } else dictationLog('parciais indisponiveis:', started?.code || '', started?.error || '');
+        } catch (error) { dictationLog('parciais falharam ao iniciar:', error?.message || String(error)); }
+      }
+      dictation.hubRate = dictation.sampleRate;
       proc.onaudioprocess = event => {
         if (dictation.proc !== proc) return;
         const input = event.inputBuffer.getChannelData(0);
@@ -821,6 +1166,7 @@
         copy.set(input);
         dictation.chunks.push(copy);
         dictation.frames += copy.length;
+        enqueueDictationHub(copy, dictation.sampleRate);
       };
       source.connect(highpass);
       highpass.connect(proc);
@@ -831,16 +1177,44 @@
         if (dictation.state === 'recording') { toast('Ditado: limite de 3 minutos atingido; transcrevendo…', 6000); stopDictation(); }
       }, DICTATION_MAX_MS);
       setDictationState('recording');
-      dictationLog('gravação iniciada | sampleRate:', dictation.sampleRate, '| microfone:', track?.label || '?', '| deviceId:', String(settings.deviceId || 'padrão').slice(0, 12));
-      toast('Gravando… fale o prompt e clique no microfone de novo para parar e transcrever.', 6000);
+      dictationLog('gravação iniciada | sampleRate:', dictation.sampleRate, '| microfone:', track?.label || '?', '| deviceId:', String(trackSettings.deviceId || 'padrão').slice(0, 12));
+      toast('Gravando… fale o prompt e clique no microfone de novo para parar e confirmar o texto.', 6000);
     } catch (error) {
       cleanupDictationAudio();
+      cancelDictationHub();
       setDictationState('idle');
       const name = error?.name || '';
       toast(name === 'NotAllowedError' || name === 'SecurityError'
         ? 'Microfone bloqueado: permita o acesso ao microfone nas configurações de privacidade do sistema.'
         : 'Não foi possível abrir o microfone: ' + (error?.message || String(error)), 12000);
     }
+  }
+
+  async function insertFinalDictation(text, seconds, note) {
+    const editor = composerEditor();
+    if (!editor) {
+      dictationPendingSend = false;
+      try { await navigator.clipboard.writeText(text); toast('Texto ditado copiado para a área de transferência. Abra uma conversa e cole.', 10000); }
+      catch { toast('Texto ditado: ' + text, 12000); }
+      setDictationState('idle');
+      return;
+    }
+    const sendNow = dictationPendingSend;
+    dictationPendingSend = false;
+    insertDictation(editor, text);
+    setDictationState('idle');
+    if (sendNow) {
+      await sleep(120);
+      const send = await waitFor(() => sendButton(), 3000, 80);
+      if (send) {
+        send.click();
+        toast('Prompt ditado e enviado.', 6000);
+        return;
+      }
+      toast('Prompt ditado inserido, mas o botão Enviar não habilitou. Revise e envie manualmente.', 10000);
+      return;
+    }
+    toast(note || ('Prompt ditado e inserido (' + (seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)) + 's de áudio). Revise antes de enviar.'), 6000);
   }
 
   async function stopDictation() {
@@ -850,6 +1224,7 @@
     setDictationState('transcribing');
     // Deixa o ultimo bloco do ScriptProcessor chegar antes de cortar tracks/contexto.
     await sleep(DICTATION_TAIL_MS);
+    hubFlushPacket(true);
     const chunks = dictation.chunks;
     const frames = dictation.frames;
     const rate = dictation.sampleRate;
@@ -857,6 +1232,7 @@
     cleanupDictationAudio();
     try {
       if (!frames) {
+        cancelDictationHub();
         dictationPendingSend = false;
         setDictationState('idle');
         return toast('Nenhum áudio capturado. Clique no microfone e fale de novo.', 6000);
@@ -867,47 +1243,42 @@
       const audio = await renderPcm16(all, frames, rate);
       const pcm16Base64 = encodePcm16Base64(audio.pcm);
       dictationLog('gravação parada | segundos:', seconds.toFixed(2), '| taxa enviada:', audio.sampleRate, '| resample:', audio.resampled, '| PCM bytes:', audio.pcm.byteLength);
-      toast('Transcrevendo o áudio…', 8000);
-      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: audio.sampleRate, language: 'pt' });
-      dictationLog('transcrição:', JSON.stringify({ ok: result?.ok, ms: result?.ms, silent: result?.silent, code: result?.code, text: result?.text ? String(result.text).slice(0, 120) : '' }));
+      toast('Confirmando o texto final do ditado…', 8000);
+      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: audio.sampleRate, language: 'pt', dictationModel: settings?.dictationModel || undefined });
+      dictationLog('transcrição:', JSON.stringify({ ok: result?.ok, ms: result?.ms, silent: result?.silent, code: result?.code, model: result?.model, text: result?.text ? String(result.text).slice(0, 120) : '' }));
+      const partial = dictation.partialText.trim();
       if (!result?.ok) {
+        if (partial) {
+          cancelDictationHub();
+          setDictationState('idle');
+          return insertFinalDictation(partial, seconds, 'O texto final falhou (' + (result?.error || result?.code || 'erro') + '); usei o último texto reconhecido durante a fala. Revise antes de enviar.');
+        }
+        cancelDictationHub();
         dictationPendingSend = false;
         setDictationState('idle');
         return toast('Ditado: ' + (result?.error || 'falha ao transcrever.'), 12000);
       }
       const text = String(result.text || '').replace(/\s+/g, ' ').trim();
       if (!text) {
+        if (partial) {
+          cancelDictationHub();
+          setDictationState('idle');
+          return insertFinalDictation(partial, seconds, 'Nenhuma fala nova no final; usei o último texto reconhecido durante a fala. Revise antes de enviar.');
+        }
+        cancelDictationHub();
         dictationPendingSend = false;
         setDictationState('idle');
         return toast(result?.silent ? 'Nenhuma fala reconhecida. Fale mais perto do microfone e tente de novo.' : 'Nada foi reconhecido. Fale mais perto do microfone e tente de novo.', 8000);
       }
-      const editor = composerEditor();
-      if (!editor) {
-        dictationPendingSend = false;
-        try { await navigator.clipboard.writeText(text); toast('Texto ditado copiado para a área de transferência. Abra uma conversa e cole.', 10000); }
-        catch { toast('Texto ditado: ' + text, 12000); }
-        setDictationState('idle');
-        return;
-      }
-      const sendNow = dictationPendingSend;
-      dictationPendingSend = false;
-      insertDictation(editor, text);
+      cancelDictationHub();
       setDictationState('idle');
-      if (sendNow) {
-        await sleep(120);
-        const send = await waitFor(() => sendButton(), 3000, 80);
-        if (send) {
-          send.click();
-          toast('Prompt ditado e enviado.', 6000);
-          return;
-        }
-        toast('Prompt ditado inserido, mas o botão Enviar não habilitou. Revise e envie manualmente.', 10000);
-        return;
-      }
-      toast('Prompt ditado e inserido (' + (seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)) + 's de áudio). Revise antes de enviar.', 6000);
+      await insertFinalDictation(text, seconds);
     } catch (error) {
+      const partial = dictation.partialText.trim();
+      cancelDictationHub();
       dictationPendingSend = false;
       setDictationState('idle');
+      if (partial) return insertFinalDictation(partial, seconds, 'O ditado falhou (' + (error?.message || String(error)) + '); usei o último texto reconhecido durante a fala. Revise antes de enviar.');
       toast('Ditado: ' + (error?.message || String(error)), 12000);
     }
   }
@@ -983,14 +1354,13 @@
   // temporario maior, como "Trocando…" e "Criando…"), a densidade compacta
   // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
   const toolbarObservers = new WeakMap();
-  // Limites calibrados com a fonte real (medidos em archive-tools): minima sem overflow em
-  // repouso = wide 719, medium 628, narrow 554, tight 512. Em trabalho (labels temporarios)
-  // os cortes deixam ~10px de folga em repouso e o loop de overflow abaixo cobre o estado
-  // de trabalho sem nunca quebrar linha.
+  // Limites de largura da barra (clientWidth). Medido ao vivo com resize real da janela
+  // (vw 1400 -> 520): com os cortes em 605/680/770 a barra fica com overflow 0 tanto em
+  // repouso quanto com os labels temporarios ("Trocando…", "Criando…") em todas as larguras.
   function updateToolbarDensity(bar) {
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
-    let density = width < 564 ? 'tight' : width < 638 ? 'narrow' : width < 730 ? 'medium' : 'wide';
+    let density = width < 605 ? 'tight' : width < 680 ? 'narrow' : width < 770 ? 'medium' : 'wide';
     if (bar.dataset.density !== density) bar.dataset.density = density;
     // Label temporario pode crescer depois do ultimo resize; sobe a compactacao ate caber.
     while (bar.scrollWidth > bar.clientWidth && density !== 'tight') {
@@ -1016,6 +1386,7 @@
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
+    bar.querySelectorAll('.archive-config').forEach(b => { b.onclick = () => openConfigModal(); });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -1041,6 +1412,7 @@
   }
 
   function mount() {
+    hideNativeMenu();
     mountWordmark();
     refreshToolbarDensity();
     for (const composer of document.querySelectorAll('[data-component="composer"]')) {
@@ -1059,7 +1431,8 @@
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
-        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>`;
+        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
+        <button type="button" class="archive-config" aria-label="Configurações do Archive Code" title="Configurações: troca de IP, comando próprio, modelo do ditado e configurações do app">${SETTINGS_ICON}</button>`;
       composer.prepend(bar);
       observeToolbar(bar);
       wire(bar);
@@ -1092,6 +1465,16 @@
     requestAnimationFrame(() => { scheduled = false; mount(); });
     scheduleAutoWarpCheck();
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
+
+  // Texto parcial do hub: so vale para a sessao de ditado atual.
+  api.onDictationPartial?.(payload => {
+    if (!payload || !dictation.hubId || payload.id !== dictation.hubId) return;
+    const text = String(payload.text || '').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    dictation.partialText = text;
+    if (payload.model) dictation.hubModel = payload.model;
+    updateDictationPreview();
+  });
 
   mount();
   api.get().then(value => { apply(value); }).catch(error => toast(error.message || String(error)));

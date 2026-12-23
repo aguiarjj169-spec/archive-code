@@ -3,6 +3,10 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
+const DEFAULT_DICTATION_MODEL = 'small';
+const IP_METHODS = ['warp', 'custom'];
+const DICTATION_MODELS = ['small', 'large', 'base'];
+const MAX_COMMAND = 2000;
 
 module.exports = function createSettings(profile) {
   const preferences = path.join(profile, 'archive-ui.json');
@@ -12,9 +16,14 @@ module.exports = function createSettings(profile) {
     const n = Number(value);
     return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
   };
+  const command = value => {
+    if (typeof value !== 'string') return '';
+    return value.replace(/[\r\n]+/g, ' ').trim().slice(0, MAX_COMMAND);
+  };
   function read() {
     let saved = {};
     try { saved = JSON.parse(fs.readFileSync(preferences, 'utf8')); } catch {}
+    if (!saved || typeof saved !== 'object') saved = {};
     let text = '';
     try { text = fs.readFileSync(instructionsFile, 'utf8'); }
     catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -26,26 +35,44 @@ module.exports = function createSettings(profile) {
       instructionsEnabled: saved.instructionsEnabled !== false,
       instructions: text,
       instructionsRevision: hash(text),
-      instructionsPath: instructionsFile
+      instructionsPath: instructionsFile,
+      // Troca de IP: 'warp' usa o Cloudflare WARP; 'custom' executa um comando do operador.
+      ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
+      ipCommand: command(saved.ipCommand),
+      ipRestore: command(saved.ipRestore),
+      // Modelo do ditado em streaming: small (padrao), large (preciso) ou base (rapido).
+      dictationModel: DICTATION_MODELS.includes(saved.dictationModel) ? saved.dictationModel : DEFAULT_DICTATION_MODEL
     };
   }
   function save(value) {
-    if (!value || typeof value.instructions !== 'string' || value.instructions.length > 256000) throw new Error('Instruções inválidas (limite de 256 mil caracteres).');
+    if (!value || typeof value !== 'object') throw new Error('Preferências inválidas.');
+    const hasInstructions = value.instructions !== undefined;
+    if (hasInstructions && (typeof value.instructions !== 'string' || value.instructions.length > 256000)) {
+      throw new Error('Instruções inválidas (limite de 256 mil caracteres).');
+    }
     const current = read();
-    const changed = current.instructions !== value.instructions;
-    if (changed && value.instructionsRevision !== current.instructionsRevision) throw new Error('O AGENTS.md foi alterado fora do aplicativo. Reabra o editor antes de salvar.');
-    fs.mkdirSync(profile, { recursive: true });
-    if (changed) {
-      fs.writeFileSync(instructionsFile + '.archive-tmp', value.instructions, 'utf8');
-      fs.renameSync(instructionsFile + '.archive-tmp', instructionsFile);
+    if (hasInstructions) {
+      const changed = current.instructions !== value.instructions;
+      if (changed && value.instructionsRevision !== current.instructionsRevision) throw new Error('O AGENTS.md foi alterado fora do aplicativo. Reabra o editor antes de salvar.');
+      if (changed) {
+        fs.mkdirSync(profile, { recursive: true });
+        fs.writeFileSync(instructionsFile + '.archive-tmp', value.instructions, 'utf8');
+        fs.renameSync(instructionsFile + '.archive-tmp', instructionsFile);
+      }
     }
     const next = {
       opacity: clamp(value.opacity ?? current.opacity, .05, 1, DEFAULT_OPACITY),
       blur: clamp(value.blur ?? current.blur, 0, 16, 0),
       wallpaper: value.wallpaper === undefined ? current.wallpaper : !!value.wallpaper,
       compact: value.compact === undefined ? current.compact : !!value.compact,
-      instructionsEnabled: value.instructionsEnabled === undefined ? current.instructionsEnabled : !!value.instructionsEnabled
+      instructionsEnabled: value.instructionsEnabled === undefined ? current.instructionsEnabled : !!value.instructionsEnabled,
+      ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'),
+      ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
+      ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),
+      dictationModel: value.dictationModel === undefined ? current.dictationModel
+        : (DICTATION_MODELS.includes(value.dictationModel) ? value.dictationModel : DEFAULT_DICTATION_MODEL)
     };
+    fs.mkdirSync(profile, { recursive: true });
     fs.writeFileSync(preferences + '.tmp', JSON.stringify(next, null, 2));
     fs.renameSync(preferences + '.tmp', preferences);
     return read();

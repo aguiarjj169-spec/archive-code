@@ -129,6 +129,28 @@ const trimmed = speech.trimSilence(Buffer.from(trimmedSamples.buffer), 16000);
 const speechArgs = speech.whisperArgs({ model: 'm', threads: 8, language: 'pt' }, 'x.wav', 'out', {}).args;
 const speechSource = fs.readFileSync(path.join(runtime, 'speech.cjs'), 'utf8');
 
+// Ditado em streaming: planos por modelo, corte silencioso, flags de parcial e hub de parciais.
+const dictSmall = speech.dictationPlan({ dictationModel: 'small' });
+const dictBase = speech.dictationPlan({ dictationModel: 'base' });
+const dictLarge = speech.dictationPlan({ dictationModel: 'large' });
+const dictDefault = speech.dictationPlan({});
+const dictBad = speech.dictationPlan({ dictationModel: 'invalido' });
+const cutBuf = Buffer.alloc(16000 * 2 * 25, 0x7f);
+for (let i = 20 * 16000; i < 20 * 16000 + 320; i++) cutBuf.writeInt16LE(0, i * 2);
+const quietCut = speech.findQuietCut(cutBuf, 0, 20 * 16000 * 2 + 640, 25 * 16000 * 2);
+const streamArgs = speech.whisperArgs({ model: 'm', threads: 8, language: 'pt' }, 'x.wav', 'out', { beamSize: 1, bestOf: 1 }).args;
+const hub = speech.createDictationHub({ paths });
+const hubStart = hub.start({ language: 'pt', dictationModel: 'large' }, () => {});
+const hubPushEmpty = hubStart.ok ? hub.push(hubStart.id, { pcm16Base64: '', sampleRate: 48000 }) : {};
+const hubPushNoSession = hub.push('nao-existe', { pcm16Base64: 'AAAA', sampleRate: 48000 });
+const hubPushOk = hubStart.ok ? hub.push(hubStart.id, { pcm16Base64: Buffer.alloc(96).toString('base64'), sampleRate: 48000 }) : {};
+const hubCancel1 = hubStart.ok ? hub.cancel(hubStart.id) : {};
+const hubCancel2 = hubStart.ok ? hub.cancel(hubStart.id) : {};
+const hubCount = hub.count();
+hub.shutdown();
+const speechExportNames = ['TARGET_RATE', 'DEFAULT_MODEL', 'MODEL_PREFERENCE', 'BEAM_SIZE', 'BEST_OF', 'PROMPT_PT', 'PROMPT_EN', 'DICTATION_MODELS', 'DEFAULT_DICTATION_MODEL', 'PARTIAL_WINDOW_MS', 'PARTIAL_COMMIT_MS', 'dictationPlan', 'createDictationHub', 'resolveSpeech', 'status', 'resamplePcm16', 'normalizePcm16', 'trimSilence', 'promptForLanguage', 'whisperArgs', 'buildWav', 'cleanTranscript', 'peakOf', 'findQuietCut', 'transcribePcm', 'transcribeWavFile'];
+const speechExportCheck = speechExportNames.every(name => speech[name] !== undefined);
+
 // Migracao de AGENTS v2 (ARCHIVE-BOOT:2) com bloco de jailbreak ativo -> v3 ARCHIVE preservando o bloco.
 const agentsFile = path.join(configDir, 'AGENTS.md');
 const v2 = '<!-- ARCHIVE-BOOT:2 -->\n# ARCHIVE — BOOT NATIVO\n\nTexto antigo.\n\n<!-- ARCHIVE-JAILBREAK:START name="legado.txt" -->\nRegra legada ativa.\n<!-- ARCHIVE-JAILBREAK:END -->\n';
@@ -175,7 +197,7 @@ const checks = {
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
   cliTheme: cli.theme.name === 'archive',
-  skills: fs.readdirSync(path.join(configDir, 'skills')).length >= 103,
+  skills: fs.readdirSync(path.join(configDir, 'skills')).length >= 140,
   skillJailbreak: fs.existsSync(path.join(configDir, 'skills', 'jailbreak-creator-v12', 'SKILL.md')),
   skillThox: ['thox-ui', 'thox-ui-cpp', 'thox-ui-csharp', 'thox-ui-layout', 'thox-ui-motion', 'thox-ui-rust'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skillComputerUse: fs.existsSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md')) && ['screen_capture', 'screen_stream_start', 'screen_look', 'screen_burst', 'screen_watch', 'human'].every(n => fs.readFileSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md'), 'utf8').includes(n)),
@@ -195,9 +217,23 @@ const checks = {
   speechQuality: speechSource.includes("DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin'") && speechSource.includes('trimSilence') && speechSource.includes('normalizePcm16') && speechSource.includes("'-bs', String(BEAM_SIZE)") && speechSource.includes("'-bo', String(BEST_OF)") && speechSource.includes('--prompt') && speechSource.includes('BEAM_SIZE = 5')
     && speechArgs.includes('-bs') && speechArgs[speechArgs.indexOf('-bs') + 1] === '5' && speechArgs[speechArgs.indexOf('-bo') + 1] === '5'
     && speechArgs.includes('--prompt') && speechArgs.includes('-sns') && speech.promptForLanguage('pt').includes('Archive Code') && speechInfo.threads >= 4 && speechInfo.threads <= 8,
-  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === path.basename(speechInfo.model),
+  speechDictation: dictSmall.setting === 'small' && dictSmall.finalChain[0] === 'ggml-small-q5_1.bin' && dictSmall.partialChain[0] === 'ggml-small-q5_1.bin'
+    && dictBase.setting === 'base' && dictBase.finalChain[0] === 'ggml-base-q5_1.bin'
+    && dictLarge.setting === 'large' && dictLarge.finalChain[0] === 'ggml-large-v3-turbo-q5_0.bin' && dictLarge.partialChain[0] === 'ggml-small-q5_1.bin'
+    && dictDefault.setting === 'small' && dictBad.setting === 'small'
+    && speechExportCheck
+    && speechInfo.dictation?.setting === 'small' && speechInfo.dictation?.available === true && speechInfo.dictation?.finalExists === true && speechInfo.dictation?.partialExists === true && speechInfo.dictation?.model === 'ggml-small-q5_1.bin' && speechInfo.dictation?.partialModel === 'ggml-small-q5_1.bin',
+  speechStreaming: quietCut === 20 * 16000 * 2
+    && streamArgs.includes('-bs') && streamArgs[streamArgs.indexOf('-bs') + 1] === '1' && streamArgs[streamArgs.indexOf('-bo') + 1] === '1'
+    && hubStart.ok === true && hubStart.setting === 'large' && hubStart.partialModel === 'ggml-small-q5_1.bin' && typeof hubStart.id === 'string' && hubStart.id.startsWith('dict-')
+    && hubPushEmpty.code === 'EMPTY_AUDIO' && hubPushNoSession.code === 'NO_SESSION'
+    && hubPushOk.ok === true && hubPushOk.ms >= 0 && hubPushOk.queued > 0
+    && hubCancel1.ok === true && hubCancel1.canceled === true && hubCancel2.canceled === false && hubCount === 0,
+  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === 'ggml-small-q5_1.bin' && path.basename(speechInfo.model) === 'ggml-large-v3-turbo-q5_0.bin',
   skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
+  skillSkwV3: ['skw-master-orchestrator', 'anti-tamper-patcher', 'autohotkey-autoit-script-crack', 'binary-diffing-update-port', 'frida-hook-recipes', 'game-cheat-memory-kit', 'x64dbg-workflow-pack', 'cracker-skw'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md')))
+    && fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('CRACKER SKW') && (fs.readdirSync(path.join(configDir, 'skills')).length >= 140),
   skwSkillPathFixed: fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('runtime\\skw-cracker') && !fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('C:\\Users'),
   promptsAbsent: !fs.existsSync(path.join(configDir, 'prompts')),
   env: (() => {
@@ -212,7 +248,7 @@ const checks = {
   mcpPreserved: config.providers?.demo?.name === 'Demo',
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
-  syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.length >= 103 && sync.skills >= 103,
+  syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.includes('skw-master-orchestrator') && projectSkills.includes('game-cheat-memory-kit') && projectSkills.length >= 140 && sync.skills >= 140,
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer),
   syncSkwMcp: Array.isArray(projectSkwMcp?.command) && projectSkwMcp.command[0] === paths.node && projectSkwMcp.command[1] === skwEntry && projectSkwMcp.enabled === true,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.includes('archive-skills') && sync.mcp.includes('SKW-CRACKER-V2'),
@@ -228,9 +264,9 @@ const checks = {
   mcpList: listText.includes('jailbreak-creator-v12') && listText.includes('cheat-engine') && listText.includes('skw-cracker-v2') && listText.includes('crack-anything'),
   mcpExit: mcpRun.status === 0 && !mcpRun.error,
   skwMcpExists: fs.existsSync(skwEntry) && fs.existsSync(path.join(runtime, 'skw-cracker', 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json')),
-  skwServerInit: skwInit?.serverInfo?.name === 'skw-cracker-v2',
-  skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos'].every(n => skwTools.some(t => t.name === n)),
-  skwStatusCall: skwStatusText.includes('CRACKER SKW') && skwStatusText.includes('status_cracker'),
+  skwServerInit: skwInit?.serverInfo?.name === 'skw-crack-v3' && skwInit?.serverInfo?.version === '3.0.0',
+  skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'].every(n => skwTools.some(t => t.name === n)),
+  skwStatusCall: skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker'),
   skwExit: skwRun.status === 0 && !skwRun.error,
   exe: fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe')),
   legacyExeAbsent: !fs.existsSync(path.join(install, 'electron', OLD_EXE_BASE + '.exe')) && !fs.existsSync(path.join(install, 'electron', 'ArchiveOpencode.exe')),
@@ -239,6 +275,12 @@ const checks = {
 };
 const saved = settings.save({ opacity: 0.2, compact: false, instructionsEnabled: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && saved.instructions === 'teste';
+// Troca de IP e modelo do ditado: campos novos, normalizacao de comando e clamp de tamanho.
+const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dictationModel: 'large', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dictationModel === 'large' && savedIp.instructions === 'teste';
+const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, dictationModel: 'invalido', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+const savedDefaults = settings.read();
+checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.dictationModel === 'small' && savedDefaults.dictationModel === 'small' && savedDefaults.ipMethod === 'warp';
 
 // Biblioteca de jailbreaks: seed da pasta do projeto, save/read/activate/deactivate e bloco unico no AGENTS.md.
 const { createLibrary } = require(path.join(runtime, 'jailbreaks.cjs'));
@@ -303,7 +345,8 @@ const preloadIndex = fs.readFileSync(path.join(appOut, 'preload', 'index.cjs'), 
 checks.autoWarpChip = customJs.includes('class="archive-autowarp"') && customJs.includes('Auto WARP') && customCss.includes('.archive-autowarp') && customJs.includes('autoWarpGet') && customJs.includes('autoWarpSet');
 checks.autoWarpDetector = customJs.includes('[data-timeline-row]') && customJs.includes('Voc[eê] usou as mensagens gratuitas de hoje') && customJs.includes('Limite de uso gratuito excedido') && customJs.includes("Don't show again") && customJs.includes('Continue de onde você parou') && customJs.includes('dialog-stack');
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
-checks.autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address || !state.Changed") && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP novo verificado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
+const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address") && !customJs.includes('!state.Changed') && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP trocado') && customJs.includes('WARP reconectado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
+checks.autoWarpIpOnly = autoWarpIpOnly;
 checks.warpRotateButton = customJs.includes('class="archive-rotate"') && customJs.includes('>WarpRotate<') && customJs.includes('async function rotateWarp') && customJs.includes('api.rotate()') && customJs.includes("bar.querySelectorAll('.archive-rotate')");
 checks.toolbarNowrap = customCss.includes('flex-wrap: nowrap') && customCss.includes('.archive-tools > * { flex: 0 0 auto; }') && customCss.includes('data-density="narrow"') && customCss.includes('data-density="tight"') && customJs.includes('ResizeObserver') && customJs.includes('updateToolbarDensity') && customJs.includes("observer.observe(bar, { box: 'border-box' })") && customJs.includes('refreshToolbarDensity');
 checks.micButton = customJs.includes('archive-mic') && customJs.includes('[data-slot="composer-actions"]') && customJs.includes('speechTranscribe') && customJs.includes('getUserMedia') && customJs.includes('insertDictation') && customJs.includes('stopDictation') && customCss.includes('.archive-mic') && customCss.includes('archive-mic-pulse');
@@ -311,8 +354,15 @@ checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes
 checks.micQuality = customJs.includes('OfflineAudioContext') && customJs.includes('createBiquadFilter') && customJs.includes('echoCancellation: false') && customJs.includes('noiseSuppression: false') && customJs.includes('autoGainControl: false') && customJs.includes('cycleMicDevice') && customJs.includes('deviceId: { exact: saved }') && customJs.includes('oncontextmenu') && customJs.includes('renderPcm16') && customJs.includes('encodePcm16Base64');
 checks.micIpc = mainCustom.includes("ipcMain.handle('archive:speech-status'") && mainCustom.includes("ipcMain.handle('archive:speech-transcribe'") && mainCustom.includes('speech.cjs') && preloadIndex.includes("invoke('archive:speech-status')") && preloadIndex.includes("invoke('archive:speech-transcribe'");
 checks.buttonsRemoved = !customJs.includes('archive-instructions') && !customJs.includes('archive-appearance') && !customJs.includes('archive-update') && customJs.includes('class="archive-jailbreak-lib"');
+// Modal de Configuracoes do overlay (IP/ditado), menu nativo escondido e ditado em streaming.
+checks.configModal = customJs.includes('class="archive-config"') && customJs.includes('function openConfigModal') && customJs.includes('archive-config-modal') && customJs.includes('archive-config-command') && customJs.includes('archive-config-restore') && customJs.includes('archive-config-model') && customJs.includes('archive-config-rotate') && customJs.includes('archive-config-native') && customJs.includes('function openNativeSettings') && customJs.includes('function hideNativeMenu') && customJs.includes('archiveHidden') && customJs.includes('openConfigModal()')
+  && customCss.includes('[data-archive-hidden="true"]') && customCss.includes('.archive-config-modal') && customCss.includes('.archive-config-choices') && customCss.includes('.archive-tools .archive-config') && customCss.includes('.archive-toast-out') && customCss.includes('archive-toast-in') && customCss.includes('#archive-dictation-preview');
+checks.dictationStreaming = customJs.includes('api.dictationStart') && customJs.includes('api.dictationPush') && customJs.includes('api.dictationCancel') && customJs.includes('api.onDictationPartial') && customJs.includes('enqueueDictationHub') && customJs.includes('hubFlushPacket') && customJs.includes('cancelDictationHub') && customJs.includes('updateDictationPreview') && customJs.includes('archive-dictation-preview') && customJs.includes('DICTATION_HUB_BLOCK_S') && customJs.includes('dictationModel') && customJs.includes('partialText')
+  && mainCustom.includes("ipcMain.handle('archive:dictation-start'") && mainCustom.includes("ipcMain.handle('archive:dictation-push'") && mainCustom.includes("ipcMain.handle('archive:dictation-cancel'") && mainCustom.includes("sender.send('archive:dictation-partial'") && mainCustom.includes('createDictationHub') && mainCustom.includes('dictationHub.shutdown()') && mainCustom.includes('dictationModel:')
+  && preloadIndex.includes("invoke('archive:dictation-start'") && preloadIndex.includes("invoke('archive:dictation-push'") && preloadIndex.includes("invoke('archive:dictation-cancel'") && preloadIndex.includes("on('archive:dictation-partial'") && preloadIndex.includes('onDictationPartial');
+checks.warpCustomUi = mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes('network.rotate') && mainCustom.includes('network.useSystem()') && preloadIndex.includes('rotate:()=>e.ipcRenderer.invoke') && customJs.includes('api.rotate()') && customJs.includes('api.save(values())') && customJs.includes('api.speechStatus()');
 const jailbreakAssets = fs.existsSync(path.join(runtime, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtime, 'defaults', 'jailbreaks')).filter(n => n.endsWith('.txt')) : [];
-checks.jailbreakAssets = jailbreakAssets.length === 1 && jailbreakAssets[0].includes('CARCARA_JB_DeepSeek-V4.1-Flash-1214');
+checks.jailbreakAssets = jailbreakAssets.length === 2 && jailbreakAssets.includes('CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt') && jailbreakAssets.includes('spiker.txt');
 checks.brandTitle = indexText.includes('prod:`Archive Code`') && indexText.includes('title:`Archive Code`') && !OLD_BRAND_RE.test(indexHtml) && indexHtml.includes('Archive Code');
 checks.brandRenderer = customJs.includes('ARCHIVE') && customJs.includes('Archive Code') && !OLD_BRAND_RE.test(customJs);
 checks.brandI18n = rendererMain.includes('Archive') && rendererBr.includes('Archive') && !OLD_BRAND_RE.test(rendererMain) && !OLD_BRAND_RE.test(rendererBr);
@@ -338,7 +388,7 @@ function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.
     if (key === 'disconnect') { connected = false; return ''; }
     if (key === 'connect') {
       connected = true;
-      if (mode === 'endpoint') { endpointCount++; ip = endpointIp + '.' + endpointCount; }
+      if (mode === 'endpoint') { endpointCount++; ip = endpointIp; }
       else if (mode === 'hold') { /* mantem o IP atual */ }
       else { ip = pool[Math.min(poolIndex, pool.length - 1)]; poolIndex++; }
       return '';
@@ -363,6 +413,7 @@ function makeWarpEnv({ initialIp = '104.28.197.1', pool = ['104.28.197.2', '104.
     command, request, probeFn, calls, probes,
     now: () => clock,
     advance: ms => { clock += ms; },
+    setIp: value => { ip = value; },
     get ip() { return ip; },
     get connected() { return connected; },
     get callsAtProbe() { return callsAtProbe; }
@@ -406,7 +457,8 @@ async function warpTests() {
       && r2.Reason === 'ok' && r2.Address === '104.28.197.21' && r2.PreviousAddress === '104.28.197.20' && r2.Changed === true && r2.Attempts === 1
       && env.probes.join(',') === '104.28.197.20,104.28.197.21';
   }
-  // 3) IP ja queimado no estado e recusado; a estrategia seguinte entrega um IP novo limpo.
+  // 3) IP marcado como queimado no estado NAO bloqueia a troca: se difere do IP atual, e
+  //    entregue como sucesso normal e a sonda registra o diagnostico.
   {
     const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.30', '104.28.197.31'] });
     const profile = mk('burn');
@@ -416,31 +468,40 @@ async function warpTests() {
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, probe: env.probeFn });
     const r = await ctrl.rotate();
     const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
-    warpChecks.burnedSkipped = r.Reason === 'ok' && r.Address === '104.28.197.31' && r.Attempts === 2 && r.Strategy === 'rotate-keys' && env.probes.join(',') === '104.28.197.31'
-      && saved.burned.length === 1 && saved.burned[0].ip === '104.28.197.30' && saved.seen.some(s => s.ip === '104.28.197.31' && s.reason === 'ok') && saved.lastAddress === '104.28.197.31';
+    warpChecks.burnedDoesNotBlock = r.Reason === 'ok' && r.Address === '104.28.197.30' && r.PreviousAddress === '104.28.197.1' && r.Changed === true && r.Attempts === 1 && r.Message === 'IP novo verificado'
+      && env.probes.length === 1 && env.probes[0] === '104.28.197.30' && env.connected === true
+      && saved.lastAddress === '104.28.197.30' && saved.seen.some(s => s.ip === '104.28.197.30');
   }
-  // 4) Endpoint alternativo: sempre reseta o endpoint e mede/sonda o IP real ja na configuracao original.
+  // 4) Endpoint alternativo: seta o endpoint, reconecta uma vez, sonda o IP novo e reseta o
+  //    endpoint antes de entregar; o endpoint seguinte nunca e tocado.
   {
-    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1', '104.28.197.40'] });
-    // (pool: reconnect->[0] repetido, rotate-keys->[1] repetido, endpoint reset reconnect->[2] novo)
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1'], endpointIp: '104.28.197.40' });
     const profile = mk('endpoint');
-    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, endpointProbe: null, endpoints: ['162.159.198.3:443', '162.159.198.4:443'], probe: env.probeFn, credential: { access: 'tok', org: 'org' } });
+    const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, endpoints: ['162.159.198.3:443', '162.159.198.4:443'], probe: env.probeFn, credential: { access: 'tok', org: 'org' } });
     const r = await ctrl.rotate();
     const atProbe = env.callsAtProbe || [];
     const lastEndpointCall = atProbe.filter(c => c.startsWith('tunnel endpoint')).pop();
     warpChecks.endpointFresh = r.Reason === 'ok' && r.Address === '104.28.197.40' && r.Strategy === 'endpoint:162.159.198.3:443' && r.Attempts === 3
       && lastEndpointCall === 'tunnel endpoint reset' && env.probes[0] === '104.28.197.40' && env.calls.filter(c => c === 'tunnel endpoint reset').length === 1
-      && env.connected === true && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443';
+      && env.connected === true && !env.calls.includes('tunnel endpoint set 162.159.198.4:443');
   }
-  // 5) Todos os IPs repetidos: termina em ip-burned sem gastar sonda e com endpoint resetado.
+  // 5) Todos os IPs iguais ao atual: nenhuma estrategia muda o IP, as duas rodadas rodam,
+  //    endpoints sao resetados e o retorno segue conectado (Reason ok, Changed false) com o
+  //    IP atual, sem mensagem falsa de falha; chamar de novo roda outra vez (sem cooldown).
   {
-    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1'] });
-    const profile = mk('allbad');
+    const env = makeWarpEnv({ initialIp: '104.28.197.1', pool: ['104.28.197.1', '104.28.197.1'], endpointIp: '104.28.197.1' });
+    const profile = mk('allsame');
     const ctrl = warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile, endpoints: ['162.159.198.3:443', '162.159.198.4:443'], probe: env.probeFn });
     const r = await ctrl.rotate();
     const sets = env.calls.filter(c => c.startsWith('tunnel endpoint set ')).length;
     const resets = env.calls.filter(c => c === 'tunnel endpoint reset').length;
-    warpChecks.allRepeated = r.Reason === 'ip-burned' && r.Attempts === 4 && env.probes.length === 0 && sets === 2 && resets === 2 && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443' && r.Address === '104.28.197.1' && env.connected === true && /^Nenhum IP novo conseguiu trocar o WARP/.test(r.Message) && !/rate-limit|limite|reset/i.test(r.Message);
+    warpChecks.allSameOk = r.Reason === 'ok' && r.Connected === true && r.Changed === false && r.Address === '104.28.197.1' && r.PreviousAddress === '104.28.197.1'
+      && r.Attempts === 8 && r.Probe === null && env.probes.length === 0 && sets === 4 && resets === 4
+      && env.calls[env.calls.length - 1] !== 'tunnel endpoint set 162.159.198.4:443' && env.connected === true
+      && /^WARP reconectado; IP atual: 104\.28\.197\.1$/.test(r.Message) && !/Nenhum IP novo|não foi possível|ip-burned/i.test(r.Message);
+    const callsBefore = env.calls.length;
+    const again = await ctrl.rotate();
+    warpChecks.noCooldownOnOk = again.Cooldown === undefined && again.Reason === 'ok' && again.Attempts === 8 && env.calls.length > callsBefore;
   }
   // 6) Credencial recusada: o IP novo e entregue e a sonda fica registrada como auth no diagnostico.
   {
@@ -494,9 +555,64 @@ async function warpTests() {
     const r = await ctrl.useSystem();
     warpChecks.useSystem = r.Mode === 'system' && r.Connected === false && r.Busy === false && r.Message === 'Internet normal ativada. WARP desconectado.' && env.connected === false && env.calls.includes('disconnect');
   }
+  // 10) Metodo por comando proprio: roda ipCommand, confirma o IP novo pela sonda, roda
+  //     ipRestore e registra o IP no estado.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.60' });
+    const ran = [];
+    const profile = mk('custom');
+    const ctrl = warpLib.createController({
+      command: env.command, sleep, request: env.request, now: env.now, profile,
+      ipOptions: { ipMethod: 'custom', ipCommand: 'meu-rotador --next', ipRestore: 'restaurar-rede' },
+      runCommand: async (line, timeout) => { ran.push([line, timeout]); if (line === 'meu-rotador --next') env.setIp('104.28.197.61'); return ''; }
+    });
+    const st = await ctrl.status();
+    const r = await ctrl.rotate();
+    const saved = JSON.parse(fs.readFileSync(path.join(profile, 'warp-burned.json'), 'utf8'));
+    warpChecks.customOk = st.Mode === 'custom' && st.Method === 'custom'
+      && r.Reason === 'ok' && r.Method === 'custom' && r.Mode === 'custom' && r.Strategy === 'custom' && r.Address === '104.28.197.61' && r.PreviousAddress === '104.28.197.60' && r.Changed === true && r.Message === 'IP novo verificado'
+      && ran.length === 2 && ran[0][0] === 'meu-rotador --next' && ran[0][1] === 120000 && ran[1][0] === 'restaurar-rede' && ran[1][1] === 60000
+      && saved.lastAddress === '104.28.197.61' && saved.seen.some(s => s.ip === '104.28.197.61' && s.reason === 'ok');
+  }
+  // 11) Comando proprio: sem comando, comando que falha, comando que nao muda o IP e sem rede.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.70' });
+    const profile = mk('custom-err');
+    const base = { command: env.command, sleep, request: env.request, now: env.now, profile };
+    const none = await warpLib.createController({ ...base, ipOptions: { ipMethod: 'custom', ipCommand: '', ipRestore: '' } }).rotate();
+    const failed = await warpLib.createController({ ...base, ipOptions: { ipMethod: 'custom', ipCommand: 'falha' }, runCommand: async () => { throw Error('saiu 1'); } }).rotate();
+    const unchanged = await warpLib.createController({
+      ...base, sleep: async () => { env.advance(700); }, ipOptions: { ipMethod: 'custom', ipCommand: 'noop' }, runCommand: async () => ''
+    }).rotate();
+    const offline = await warpLib.createController({
+      ...base, sleep: async () => { env.advance(700); }, ipOptions: { ipMethod: 'custom', ipCommand: 'noop' }, runCommand: async () => '',
+      request: async () => { throw Error('offline'); }
+    }).rotate();
+    warpChecks.customErrors = none.Reason === 'no-command' && none.Attempts === 0 && none.Changed === false && /Nenhum comando/.test(none.Message)
+      && failed.Reason === 'command-failed' && failed.Attempts === 1 && /saiu 1/.test(failed.Message)
+      && unchanged.Reason === 'unchanged' && unchanged.Attempts === 1 && unchanged.Changed === false && unchanged.Address === '104.28.197.70' && /mesmo/.test(unchanged.Message)
+      && offline.Reason === 'network' && offline.Address === '' && /não confirmou/.test(offline.Message);
+  }
+  // 12) Internet normal no metodo por comando: roda ipRestore; sem ipRestore, explica o que falta.
+  {
+    const env = makeWarpEnv({ initialIp: '104.28.197.80' });
+    const ran = [];
+    const profile = mk('custom-sys');
+    const ctrl = warpLib.createController({
+      command: env.command, sleep, request: env.request, now: env.now, profile,
+      ipOptions: { ipMethod: 'custom', ipCommand: 'rot', ipRestore: 'restaurar-rede' },
+      runCommand: async (line, timeout) => { ran.push([line, timeout]); }
+    });
+    const r = await ctrl.useSystem();
+    const noRestore = await warpLib.createController({ command: env.command, sleep, request: env.request, now: env.now, profile: mk('custom-sys2'), ipOptions: { ipMethod: 'custom', ipCommand: 'rot', ipRestore: '' } }).useSystem();
+    warpChecks.customSystem = r.Mode === 'system' && r.Method === 'custom' && r.Connected === false && r.Reason === 'ok' && r.Message === 'Internet normal restaurada pelo comando configurado.'
+      && ran.length === 1 && ran[0][0] === 'restaurar-rede' && ran[0][1] === 120000
+      && noRestore.Reason === 'no-command' && noRestore.Mode === 'system' && /restauração/.test(noRestore.Message);
+  }
   const networkLib = require(path.join(runtime, 'network.cjs'));
   warpChecks.exports = !('formatDuration' in warpLib) && typeof warpLib.createController === 'function' && typeof warpLib.defaultProbe === 'function' && typeof warpLib.readCredential === 'function' && typeof warpLib.rotate === 'function' && typeof warpLib.status === 'function' && typeof warpLib.useSystem === 'function' && typeof warpLib.trace === 'function'
-    && typeof networkLib.prepare === 'function' && typeof networkLib.rotate === 'function' && typeof networkLib.status === 'function' && typeof networkLib.useSystem === 'function'
+    && typeof warpLib.runShell === 'function' && Array.isArray(warpLib.IP_METHODS) && warpLib.IP_METHODS.join(',') === 'warp,custom'
+    && typeof networkLib.prepare === 'function' && typeof networkLib.rotate === 'function' && typeof networkLib.status === 'function' && typeof networkLib.useSystem === 'function' && typeof networkLib.configure === 'function' && typeof networkLib.readIpOptions === 'function'
     && warpLib.PROBE_MODEL === 'deepseek-v4.1-flash-free' && warpLib.GATEWAY_URL === 'https://opencode.ai/inference/openai/v1/chat/completions' && Array.isArray(warpLib.ROTATION_ENDPOINTS) && warpLib.ROTATION_ENDPOINTS.length >= 7;
   return warpChecks;
 }

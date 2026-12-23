@@ -1,5 +1,12 @@
-# Instalador (566 MB): vai como asset de Release, nao no historico do git.
+# Instalador (~1 GB): vai como asset de Release, nao no historico do git.
 /ArchiveCode-Setup.exe
+/dist/
+
+# Estado local da skill jailbreak-creator-v12 (logs e artefatos do operador)
+runtime/defaults/skills/jailbreak-creator-v12/state/
+
+# Dados de execucao do MCP SKW
+runtime/skw-cracker/data/
 
 # Logs e sobras locais
 *.log

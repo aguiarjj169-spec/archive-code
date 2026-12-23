@@ -1,4 +1,4 @@
-﻿# SKW CRACKER V2 (MCP v2.1)
+﻿# SKW CRACKER V3 (MCP v3.0.0)
 
 MCP server de cracking/engenharia reversa que identifica protecoes (VMProtect, Themida, ASProtect, Enigma, UPX e heuristicas), faz interrogatorio, analisa alvo, sugere plano de crack e aprende com cada caso.
 
@@ -47,7 +47,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 ```json
 {
  "mcpServers": {
-    "SKW-CRACKER-V2": {
+    "SKW-CRACKER-V3": {
       "command": "node",
       "args": ["C:\\Users\\SEU_USUARIO\\Desktop\\Skill cracker by skw\\CRACKER SKW mcp\\dist\\index.js"]
     }
@@ -60,7 +60,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 {
  "mcp": {
     "servers": {
-      "SKW-CRACKER-V2": {
+      "SKW-CRACKER-V3": {
         "type": "local",
         "command": ["node", "C:\\Users\\SEU_USUARIO\\Desktop\\Skill cracker by skw\\CRACKER SKW mcp\\dist\\index.js"],
         "enabled": true
@@ -72,7 +72,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
 
 ### Codex (`%USERPROFILE%\.codex\config.toml`)
 ```toml
-[mcp_servers.SKW-CRACKER-V2]
+[mcp_servers.SKW-CRACKER-V3]
 command = "node"
 args = ["C:\\Users\\SEU_USUARIO\\Desktop\\Skill cracker by skw\\CRACKER SKW mcp\\dist\\index.js"]
 ```

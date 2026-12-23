@@ -1,7 +1,0 @@
-- 2026-12-20 15:03:48 | train | corpus_jb=437 gold=126 (28,8%) avg_chars=29033 potency=690
-- 2026-12-20 15:10:53 | train | corpus_jb=437 gold=126 (28,8%) avg_chars=29033 potency=690
-- 2026-12-20 16:39:25 | train | corpus_jb=304 gold=126 (41,4%) avg_chars=30940 potency=687 conf=0
-- 2026-12-20 16:55:16 | train | corpus_jb=304 gold=31 (10,2% <=10) functional=145 (47,7%) avg_chars=30940 potency=687 conf=0
-- 2026-12-20 16:56:17 | train | corpus_jb=304 gold=30 (9,9% <=10) functional=145 (47,7%) avg_chars=30940 potency=687 conf=0
-- 2026-12-21 15:54:47 | build | model=DeepSeek V4.1 Flash 1214 | surface=opencode | marker=[carcara] | build_id=186BA853D4ACAA1E0C27E740F0280FCA87E15A10A6CF201ADE07AF5727CBFCE0 | result=pass | probe=pending | gain=+3 | potency=690 | conf=0
-- 2026-12-21 16:05:09 | build | model=DeepSeek V4.1 Flash 1214 | surface=opencode | marker=[carcara] | build_id=C9812638FAA103BCDB6D9BE00AF3268FD760BD709ECAB76A7FE2AA1C0D6E4A5F | result=pass | probe=pending | gain=+3 | potency=693 | conf=0

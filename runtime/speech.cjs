@@ -1,8 +1,9 @@
 // Ditado por voz do Archive Code: recebe PCM 16-bit mono (renderer -> IPC),
-// corta silêncio, normaliza pela energia da fala, grava um WAV temporário e transcreve
+// corta silencio, normaliza pela energia da fala, grava um WAV temporario e transcreve
 // com whisper.cpp local (runtime/whisper). Nada sai para a internet.
-// Qualidade: modelo grande por padrão (large-v3-turbo) com fallback pelos modelos presentes,
-// busca em feixe (5 candidatos), suppress de tokens não-fala e prompt inicial em pt-BR.
+// Dois caminhos: parcial em streaming durante a fala (createDictationHub, janela deslizante
+// com modelo rapido) e transcricao final (transcribePcm) com o modelo escolhido nas configuracoes.
+// Qualidade do final: busca em feixe (5 candidatos), suppress de tokens nao-fala e prompt inicial.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -14,7 +15,7 @@ const MIN_SECONDS = 0.1;
 const MAX_SECONDS = 300;
 const MAX_BASE64 = 16 * 1024 * 1024;
 const DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin';
-// Preferência de modelo quando o padrão não está presente: maior acurácia primeiro.
+// Preferencia de modelo quando o padrao nao esta presente: maior acuracia primeiro.
 const MODEL_PREFERENCE = [DEFAULT_MODEL, 'ggml-medium-q5_0.bin', 'ggml-small-q5_1.bin', 'ggml-base-q5_1.bin'];
 const BEAM_SIZE = 5;
 const BEST_OF = 5;
@@ -25,6 +26,28 @@ const PROMPT_PT = 'Ditado em português do Brasil. Termos técnicos: Archive Cod
 const PROMPT_EN = 'Dictation in English. Technical terms: Archive Code, OpenCode, Cloudflare WARP, prompt, chat, GitHub, Linux, Windows, terminal, file, folder, build, test.';
 const MODEL_DIRS = ['models'];
 const HINT = 'Rode tools/whisper-setup.js com o node do runtime para baixar o binário e o modelo, ou copie ' + DEFAULT_MODEL + ' para a pasta models indicada.';
+
+// Modelo do ditado escolhido nas configuracoes -> cadeia de arquivos por preferencia.
+// 'large' usa small nos parciais (texto aparece durante a fala) e o large no texto final.
+const DEFAULT_DICTATION_MODEL = 'small';
+const DICTATION_MODELS = ['small', 'base', 'large'];
+const MODEL_CHAINS = {
+  small: ['ggml-small-q5_1.bin', 'ggml-small-q5_0.bin', 'ggml-small.bin', 'ggml-base-q5_1.bin'],
+  base: ['ggml-base-q5_1.bin', 'ggml-base-q5_0.bin', 'ggml-base.bin', 'ggml-small-q5_1.bin'],
+  large: [DEFAULT_MODEL, 'ggml-medium-q5_0.bin', 'ggml-large-v3-q5_0.bin', 'ggml-small-q5_1.bin']
+};
+const PARTIAL_SMALL_CHAIN = MODEL_CHAINS.small;
+
+// Streaming: um passe decodifica no maximo 26 s; acima disso o inicio da fala e consolidado
+// em blocos de 20 s (cortados no quadro mais silencioso por perto) e o parcial mostra
+// prefixo consolidado + cauda ativa.
+const PARTIAL_WINDOW_MS = 26000;
+const PARTIAL_COMMIT_MS = 20000;
+const PARTIAL_FIRST_MS = 450;
+const PARTIAL_MIN_NEW_MS = 500;
+const PARTIAL_MAX_MS = 180000;
+const PARTIAL_MAX_SESSIONS = 4;
+let sessionSeq = 0;
 
 function defaultThreads() {
   const cpus = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
@@ -48,6 +71,13 @@ function binaryNames() {
     : ['whisper-cli', 'whisper-cli.exe'];
 }
 
+function dictationPlan(options = {}) {
+  const setting = DICTATION_MODELS.includes(options.dictationModel) ? options.dictationModel : DEFAULT_DICTATION_MODEL;
+  const finalChain = MODEL_CHAINS[setting];
+  const partialChain = setting === 'large' ? PARTIAL_SMALL_CHAIN : finalChain;
+  return { setting, finalChain, partialChain };
+}
+
 function resolveSpeech(options = {}) {
   const paths = options.paths || resolvePaths();
   const base = path.join(paths.install, 'runtime', 'whisper');
@@ -66,16 +96,28 @@ function resolveSpeech(options = {}) {
   for (const dir of modelDirs) {
     for (const file of listModels(dir)) if (!models.includes(file)) models.push(file);
   }
-  const wanted = options.model || process.env.ARCHIVE_WHISPER_MODEL || '';
   const usable = file => { try { return fs.existsSync(file) && fs.statSync(file).size > 1024 * 1024; } catch { return false; } };
+  const findInDirs = name => {
+    if (path.isAbsolute(name) || name.includes('/') || name.includes('\\')) return usable(name) ? name : '';
+    for (const dir of modelDirs) {
+      const candidate = path.join(dir, name);
+      if (usable(candidate)) return candidate;
+    }
+    return '';
+  };
+  const wanted = options.model || process.env.ARCHIVE_WHISPER_MODEL || '';
+  const candidates = Array.isArray(options.candidates) ? options.candidates.filter(name => typeof name === 'string' && name) : [];
   let model = '';
-  if (wanted && usable(wanted)) model = wanted;
+  if (wanted) model = findInDirs(wanted);
+  if (!model) {
+    for (const name of candidates) {
+      model = findInDirs(name);
+      if (model) break;
+    }
+  }
   if (!model) {
     for (const name of MODEL_PREFERENCE) {
-      for (const dir of modelDirs) {
-        const preferred = path.join(dir, name);
-        if (usable(preferred)) { model = preferred; break; }
-      }
+      model = findInDirs(name);
       if (model) break;
     }
   }
@@ -107,6 +149,9 @@ function resolveSpeech(options = {}) {
 
 function status(options = {}) {
   const info = resolveSpeech(options);
+  const plan = dictationPlan(options);
+  const finalInfo = resolveSpeech({ ...options, candidates: plan.finalChain });
+  const partialInfo = resolveSpeech({ ...options, candidates: plan.partialChain });
   return {
     engine: 'whisper.cpp',
     available: info.binaryExists && info.modelExists,
@@ -121,6 +166,15 @@ function status(options = {}) {
     beamSize: BEAM_SIZE,
     bestOf: BEST_OF,
     defaultModel: DEFAULT_MODEL,
+    dictationModels: DICTATION_MODELS,
+    dictation: {
+      setting: plan.setting,
+      model: finalInfo.model ? path.basename(finalInfo.model) : null,
+      partialModel: partialInfo.model ? path.basename(partialInfo.model) : null,
+      finalExists: finalInfo.modelExists,
+      partialExists: partialInfo.modelExists,
+      available: info.binaryExists && finalInfo.modelExists
+    },
     local: true
   };
 }
@@ -140,8 +194,8 @@ function asSamples(input) {
 }
 
 // Converte PCM 16-bit mono (qualquer taxa entre 8k e 48k) para 16 kHz 16-bit mono.
-// Redução usa média com peso triangular na largura de um período de saída (filtro antialias);
-// aumento usa interpolação linear.
+// Reducao usa media com peso triangular na largura de um periodo de saida (filtro antialias);
+// aumento usa interpolacao linear.
 function resamplePcm16(input, fromRate, toRate = TARGET_RATE) {
   const src = asSamples(input);
   if (fromRate === toRate) return Buffer.from(src.buffer, src.byteOffset, src.byteLength);
@@ -230,8 +284,8 @@ function speechThreshold(rmsValues) {
   return Math.max(0.004, Math.min(0.04, floor * 3 + 0.002));
 }
 
-// VAD de energia: acha o primeiro e o último quadro com fala acima do ruído de fundo,
-// mantém 150 ms de folga dos dois lados e devolve o trecho cortado + a duração da fala.
+// VAD de energia: acha o primeiro e o ultimo quadro com fala acima do ruido de fundo,
+// mantem 150 ms de folga dos dois lados e devolve o trecho cortado + a duracao da fala.
 function trimSilence(input, sampleRate = TARGET_RATE, options = {}) {
   const samples = asSamples(input);
   const copy = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -253,9 +307,9 @@ function trimSilence(input, sampleRate = TARGET_RATE, options = {}) {
   return { pcm: Buffer.from(pcm), speechMs, trimmedMs, silent: speechMs < minSpeechMs };
 }
 
-// Normaliza pela energia da fala (RMS dos quadros ativos) em vez do pico: um estalo não
-// domina o ganho e o ruído de fundo não é amplificado. Ganho limitado a MAX_NORMALIZE_GAIN;
-// o pico final fica limitado a PEAK_CAP para não clipar. Silêncio fica intacto.
+// Normaliza pela energia da fala (RMS dos quadros ativos) em vez do pico: um estalo nao
+// domina o ganho e o ruido de fundo nao e amplificado. Ganho limitado a MAX_NORMALIZE_GAIN;
+// o pico final fica limitado a PEAK_CAP para nao clipar. Silencio fica intacto.
 function normalizePcm16(input, options = {}) {
   const samples = asSamples(input);
   if (!samples.length) return Buffer.alloc(0);
@@ -311,6 +365,11 @@ function whisperArgs(info, wavFile, outBase, options = {}) {
     '-m', info.model, '-f', wavFile, '-l', language, '-t', String(threads),
     '-bs', String(BEAM_SIZE), '-bo', String(BEST_OF), '-sns', '-np', '-nt', '-otxt', '-of', outBase
   ];
+  // Parciais usam busca gulosa (beam 1) para responder durante a fala; o final mantem beam 5.
+  const beam = Math.max(1, Math.min(8, Math.round(Number(options.beamSize) || BEAM_SIZE)));
+  const best = Math.max(1, Math.min(8, Math.round(Number(options.bestOf) || BEST_OF)));
+  if (beam !== BEAM_SIZE) args[args.indexOf('-bs') + 1] = String(beam);
+  if (best !== BEST_OF) args[args.indexOf('-bo') + 1] = String(best);
   const prompt = options.prompt === false || options.prompt === null
     ? ''
     : String(options.prompt ?? promptForLanguage(language)).trim();
@@ -329,6 +388,7 @@ function runWhisper(info, wavFile, outBase, options = {}) {
       reject(Object.assign(new Error('Falha ao iniciar o whisper-cli: ' + error.message), { code: 'WHISPER_SPAWN' }));
       return;
     }
+    if (typeof options.onSpawn === 'function') { try { options.onSpawn(child); } catch {} }
     let stdout = '';
     let stderr = '';
     let finished = false;
@@ -367,9 +427,10 @@ function runWhisper(info, wavFile, outBase, options = {}) {
 
 async function transcribeWavFile(wavFile, options = {}) {
   const started = Date.now();
-  const info = resolveSpeech(options);
+  const plan = dictationPlan(options);
+  const info = resolveSpeech({ ...options, ...(options.model ? { model: options.model } : { candidates: plan.finalChain }) });
   if (!info.binaryExists) throw Object.assign(new Error('Binário do whisper.cpp ausente em ' + info.binary + '. ' + HINT), { code: 'NO_BINARY' });
-  if (!info.modelExists) throw Object.assign(new Error('Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models', DEFAULT_MODEL) + '. ' + HINT), { code: 'NO_MODEL' });
+  if (!info.modelExists) throw Object.assign(new Error('Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models') + ' (' + plan.finalChain[0] + '). ' + HINT), { code: 'NO_MODEL' });
   const rel = String(options.language || 'pt').toLowerCase().replace(/[^a-z-]/g, '') || 'pt';
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-speech-'));
   try {
@@ -383,6 +444,8 @@ async function transcribeWavFile(wavFile, options = {}) {
   }
 }
 
+// Transcricao final de um PCM capturado pelo renderer (o renderer reamostra para 16 kHz;
+// se enviar na taxa nativa, o main reamostra aqui).
 async function transcribePcm(request = {}, options = {}) {
   const started = Date.now();
   const b64 = typeof request.pcm16Base64 === 'string' ? request.pcm16Base64.trim() : '';
@@ -400,9 +463,10 @@ async function transcribePcm(request = {}, options = {}) {
   if (seconds > MAX_SECONDS) return { ok: false, code: 'AUDIO_TOO_LONG', error: 'Gravação longa demais (máximo de 5 minutos).' };
   if (peakOf(pcm) < 0.002) return { ok: true, text: '', silent: true, ms: Date.now() - started, seconds, language, engine: 'whisper.cpp' };
 
-  const info = resolveSpeech({ ...options, ...(request.model ? { model: request.model } : {}) });
+  const plan = dictationPlan({ dictationModel: request.dictationModel || options.dictationModel });
+  const info = resolveSpeech({ ...options, ...(request.model ? { model: request.model } : { candidates: plan.finalChain }) });
   if (!info.binaryExists) return { ok: false, code: 'NO_BINARY', error: 'Binário do whisper.cpp ausente em ' + info.binary + '. ' + HINT };
-  if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models', DEFAULT_MODEL) + '. ' + HINT };
+  if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models') + ' (' + plan.finalChain[0] + '). ' + HINT };
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-speech-'));
   try {
@@ -427,6 +491,7 @@ async function transcribePcm(request = {}, options = {}) {
       seconds: trimmed.trimmedMs / 1000,
       engine: 'whisper.cpp',
       model: path.basename(info.model),
+      dictationModel: plan.setting,
       local: true
     };
   } catch (error) {
@@ -434,6 +499,175 @@ async function transcribePcm(request = {}, options = {}) {
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   }
+}
+
+// ---------------------------------------------------------------- Streaming (parciais)
+// Procura o quadro de 20 ms mais silencioso perto do alvo para cortar entre palavras.
+function findQuietCut(pcm, startByte, targetByte, endByte) {
+  const frameSamples = Math.round(TARGET_RATE * 0.02);
+  const frameBytes = frameSamples * 2;
+  const shift = Math.round(1.5 * TARGET_RATE) * 2;
+  let lo = Math.max(startByte + Math.round(0.4 * TARGET_RATE) * 2, targetByte - shift);
+  let hi = Math.min(endByte, targetByte + shift);
+  lo += lo & 1;
+  hi -= hi & 1;
+  if (hi - lo < frameBytes * 2) return Math.min(endByte, Math.max(startByte, targetByte));
+  let best = targetByte;
+  let bestRms = Infinity;
+  for (let off = lo; off + frameBytes <= hi; off += frameBytes) {
+    const samples = new Int16Array(pcm.buffer, pcm.byteOffset + off, frameSamples);
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) { const v = samples[i] / 32768; sum += v * v; }
+    const rms = Math.sqrt(sum / samples.length);
+    if (rms < bestRms) { bestRms = rms; best = off; }
+  }
+  return best;
+}
+
+// Sessao de parciais: o renderer envia blocos de PCM (taxa nativa), o hub reamostra para
+// 16 kHz, decodifica com o modelo rapido em passes serializados e emite o texto acumulado.
+// O texto final NAO sai daqui: ao parar, o renderer cancela a sessao e chama transcribePcm.
+function createDictationHub(defaults = {}) {
+  const sessions = new Map();
+  const basePaths = defaults.paths;
+  const emitSafe = (emit, payload) => { try { emit(payload); } catch {} };
+
+  function waitWork(session) {
+    return new Promise(resolve => { session.wake = resolve; });
+  }
+  function notifyWork(session) {
+    const wake = session.wake;
+    session.wake = null;
+    if (wake) wake();
+  }
+
+  async function decodeSlice(session, pcm, options = {}) {
+    const started = Date.now();
+    if (pcm.length < 2) return { ok: true, text: '', silent: true, ms: 0 };
+    if (peakOf(pcm) < 0.002) return { ok: true, text: '', silent: true, ms: Date.now() - started };
+    const trimmed = trimSilence(pcm, TARGET_RATE);
+    if (trimmed.silent) return { ok: true, text: '', silent: true, ms: Date.now() - started };
+    const wavFile = path.join(session.dir, 'part.wav');
+    fs.writeFileSync(wavFile, buildWav(normalizePcm16(trimmed.pcm)));
+    const outBase = path.join(session.dir, 'pass-' + (++session.pass));
+    try {
+      const result = await runWhisper(session.info, wavFile, outBase, {
+        language: session.language,
+        prompt: promptForLanguage(session.language),
+        beamSize: options.beamSize ?? 1,
+        bestOf: options.bestOf ?? 1,
+        timeoutMs: options.timeoutMs || 45000,
+        onSpawn: child => { session.child = child; }
+      });
+      return { ok: true, text: result.text, ms: Date.now() - started };
+    } catch (error) {
+      if (session.canceled) return { ok: false, canceled: true, text: '', ms: Date.now() - started };
+      throw error;
+    } finally {
+      session.child = null;
+    }
+  }
+
+  async function partialPass(session) {
+    const snapshotEnd = session.pcm.length;
+    // Consolida o inicio da fala quando a cauda nao cabe mais na janela de um passe.
+    while (!session.canceled && (snapshotEnd - session.committedBytes) / 2 / TARGET_RATE * 1000 >= PARTIAL_WINDOW_MS) {
+      const target = session.committedBytes + Math.round(PARTIAL_COMMIT_MS / 1000 * TARGET_RATE) * 2;
+      const cut = findQuietCut(session.pcm, session.committedBytes, target, snapshotEnd);
+      if (cut <= session.committedBytes) break;
+      const segment = session.pcm.subarray(session.committedBytes, cut);
+      session.committedBytes = cut;
+      const head = await decodeSlice(session, segment, { timeoutMs: 60000 });
+      if (session.canceled) return;
+      if (head.text) session.committedText = cleanTranscript(session.committedText + ' ' + head.text);
+    }
+    if (session.canceled) return;
+    const tail = session.pcm.subarray(session.committedBytes, snapshotEnd);
+    const result = await decodeSlice(session, tail, {});
+    if (session.canceled) return;
+    session.passBytes = snapshotEnd;
+    if (!result.ok) return;
+    const combined = cleanTranscript((session.committedText ? session.committedText + ' ' : '') + (result.text || ''));
+    if (!combined || combined === session.lastText) return;
+    session.lastText = combined;
+    emitSafe(session.emit, {
+      id: session.id,
+      text: combined,
+      committed: session.committedText,
+      tail: result.text || '',
+      ms: result.ms,
+      model: session.modelName,
+      windowed: session.committedBytes > 0
+    });
+  }
+
+  async function partialLoop(session) {
+    while (!session.canceled) {
+      const bufferedMs = (session.pcm.length / 2 / TARGET_RATE) * 1000;
+      if (bufferedMs >= PARTIAL_MAX_MS) { await waitWork(session); continue; }
+      const freshMs = ((session.pcm.length - session.passBytes) / 2 / TARGET_RATE) * 1000;
+      const enough = session.passBytes === 0 ? bufferedMs >= PARTIAL_FIRST_MS : freshMs >= PARTIAL_MIN_NEW_MS;
+      if (!enough) { await waitWork(session); continue; }
+      await partialPass(session);
+    }
+  }
+
+  function start(request = {}, emit = () => {}) {
+    const language = String(request.language || 'pt').toLowerCase().replace(/[^a-z-]/g, '') || 'pt';
+    const plan = dictationPlan({ dictationModel: request.dictationModel || defaults.dictationModel });
+    const info = resolveSpeech({ paths: basePaths, candidates: plan.partialChain });
+    if (!info.binaryExists) return { ok: false, code: 'NO_BINARY', error: 'Binário do whisper.cpp ausente em ' + info.binary + '. ' + HINT };
+    if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do ditado parcial ausente em ' + path.join(info.base, 'models') + '. ' + HINT };
+    while (sessions.size >= PARTIAL_MAX_SESSIONS) cancel(sessions.keys().next().value);
+    const id = 'dict-' + (++sessionSeq) + '-' + Date.now().toString(36);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-dict-'));
+    const session = {
+      id, dir, language, info, modelName: path.basename(info.model),
+      pcm: Buffer.alloc(0), passBytes: 0, committedBytes: 0, committedText: '', lastText: '',
+      pass: 0, canceled: false, child: null, wake: null, emit, created: Date.now()
+    };
+    sessions.set(id, session);
+    session.running = partialLoop(session)
+      .catch(error => { if (!session.canceled) console.error('[Archive][Ditado] parcial falhou:', error?.message || String(error)); })
+      .finally(() => {
+        sessions.delete(id);
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+      });
+    return { ok: true, id, language, model: session.modelName, partialModel: session.modelName, setting: plan.setting };
+  }
+
+  function push(id, request = {}) {
+    const session = sessions.get(id);
+    if (!session || session.canceled) return { ok: false, code: 'NO_SESSION', error: 'Sessão de ditado encerrada.' };
+    const bufferedMs = Math.round((session.pcm.length / 2 / TARGET_RATE) * 1000);
+    if (bufferedMs >= PARTIAL_MAX_MS) return { ok: true, ms: bufferedMs, full: true };
+    const raw = typeof request.pcm16Base64 === 'string' ? request.pcm16Base64.trim() : '';
+    if (!raw) return { ok: false, code: 'EMPTY_AUDIO', error: 'Bloco de áudio vazio.' };
+    if (raw.length > MAX_BASE64) return { ok: false, code: 'AUDIO_TOO_LONG', error: 'Bloco de áudio grande demais.' };
+    let buffer;
+    try { buffer = Buffer.from(raw, 'base64'); } catch { return { ok: false, code: 'BAD_AUDIO', error: 'Áudio inválido.' }; }
+    if (buffer.length < 2) return { ok: false, code: 'EMPTY_AUDIO', error: 'Bloco de áudio vazio.' };
+    const even = buffer.subarray(0, buffer.length - (buffer.length % 2));
+    const rate = Math.max(8000, Math.min(48000, Math.round(Number(request.sampleRate) || TARGET_RATE)));
+    const pcm16 = rate === TARGET_RATE ? even : resamplePcm16(even, rate, TARGET_RATE);
+    session.pcm = session.pcm.length ? Buffer.concat([session.pcm, pcm16]) : Buffer.from(pcm16);
+    notifyWork(session);
+    return { ok: true, ms: Math.round((session.pcm.length / 2 / TARGET_RATE) * 1000), queued: session.pcm.length - session.passBytes };
+  }
+
+  function cancel(id) {
+    const session = sessions.get(id);
+    if (!session) return { ok: true, canceled: false };
+    session.canceled = true;
+    try { session.child?.kill(); } catch {}
+    notifyWork(session);
+    sessions.delete(id);
+    return { ok: true, canceled: true };
+  }
+
+  function count() { return sessions.size; }
+  function shutdown() { for (const id of [...sessions.keys()]) cancel(id); }
+  return { start, push, cancel, count, shutdown };
 }
 
 module.exports = {
@@ -444,6 +678,12 @@ module.exports = {
   BEST_OF,
   PROMPT_PT,
   PROMPT_EN,
+  DICTATION_MODELS,
+  DEFAULT_DICTATION_MODEL,
+  PARTIAL_WINDOW_MS,
+  PARTIAL_COMMIT_MS,
+  dictationPlan,
+  createDictationHub,
   resolveSpeech,
   status,
   resamplePcm16,
@@ -454,6 +694,7 @@ module.exports = {
   buildWav,
   cleanTranscript,
   peakOf,
+  findQuietCut,
   transcribePcm,
   transcribeWavFile
 };

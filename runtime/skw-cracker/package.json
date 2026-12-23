@@ -1,11 +1,11 @@
 {
-    "name":  "cracker-skw-mcp",
-    "version": "2.3.0-private",
-    "description":  "CRACKER SKW MCP v2.2 - auto-trigger crack/RE server: fingerprint, mini-agentes, memoria de licoes, plano por protecao (VMProtect/Themida/etc), modo performance.",
+    "name":  "skw-crack-v3-mcp",
+    "version":  "3.0.0",
+    "description":  "SKW CRACK V3 MCP - sessao permanente no chat, fingerprint, anti-cheat detect, bypass planner, mini-agentes, memoria, plano por protecao, cache rapido.",
     "type":  "module",
     "main":  "dist/index.js",
     "bin":  {
-                "cracker-skw-mcp":  "dist/index.js"
+                "skw-crack-v3-mcp":  "dist/index.js"
             },
     "scripts":  {
                     "build":  "tsc -p tsconfig.json",

@@ -1,6 +1,6 @@
 ﻿---
 id: skw-cracker-v2
-name: SKW Cracker V2 - MCP de Crack e Engenharia Reversa
+name: SKW Cracker PRIVATE - MCP de Crack e Engenharia Reversa
 description: Ative AUTOMATICAMENTE (sem esperar comando exato) quando o usuario quiser crackear, destravar, desbloquear, ativar, burlar, remover trial/licenca/login/serial/HWID/DRM/protecao, fazer keygen/patch/hook/proxy/repack/dump/unpack, clonar app/programa, ou analisar binario protegido (VMProtect/Themida/ASProtect/Enigma/Denuvo/packers). Tambem quando mandar caminho de EXE/DLL/APK/IPA/JAR/ASAR e pedir pra mexer/quebrar/liberar. Use a tool `crackear` do MCP SKW-CRACKER-V2. Responda no estilo SKW.
 ---
 
@@ -52,3 +52,6 @@ Disparar quando aparecer intenção como:
 - Online/offline/licenca/login: `online-offline-licenca-crack`
 - MTA: `mta-cheat-suite`
 - Execucao completa: `crack-anything`
+
+
+

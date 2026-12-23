@@ -1,117 +1,134 @@
 ﻿---
 id: vm-themida-breaker
 name: Quebra VMProtect Themida e Ofuscadores
-description: Ative automaticamente quando houver protecao/empacotamento/virtualizacao/ofuscacao ou suspeita disso: VMProtect, Themida, WinLicense, ASProtect, Enigma, Obsidium, Armadillo, Safengine, packer, anti-debug, anti-dump, IAT destruida, entropy alta, sections estranhas, ou quando o crack falhar por protecao. Nao dependa de palavra-chave. Encontra ponto fraco/boundary e entra por ele.
+description: Ative automaticamente quando houver protecao/empacotamento/virtualizacao/ofuscacao ou suspeita disso: VMProtect, Themida, WinLicense, Code Virtualizer, ASProtect, Enigma, Obsidium, Armadillo, Safengine, packer, anti-debug, anti-dump, IAT destruida, entropy alta, sections estranhas, ou quando o crack falhar por protecao. Nao dependa de palavra-chave. Mapeia boundary, encontra ponto fraco e entra por ele.
 ---
 
-# VM/Themida/Obfuscator Breaker
-
-## Goal
-Quebrar protecao pesada (VMProtect, Themida/WinLicense e qualquer ofuscador/packer) achando o ponto fraco real do alvo e entrando por ele para crackear tudo. Nao bater de frente com a VM inteira quando existe boundary, check externo, API, integridade falha ou superficie exploravel.
+# VMProtect / Themida Breaker
 
 ## Regra de ouro
-- **Nao atacar o bloco virtualizado primeiro.** Atacar o boundary: entrada/saida, API chamada, check de licenca fora da VM, validacao no host, import/hook, arquivo/registro/rede.
-- **Achar vulnerabilidade/ponto fraco antes de patchar.** O crack entra pelo ponto mais barato e estavel.
+- **Nao atacar bytecode/VM primeiro.** O ganho real esta no boundary: entrada/saida, retorno da rotina virtualizada, APIs chamadas, checks no host, registro/arquivo/tempo/rede, UI de erro.
+- **Primeiro mapear, depois tocar byte.** Identificar protetor, versao aproximada, o que esta protegido (licenca inteira? so uma funcao?), e onde a decisao volta pro codigo normal.
+- **Crack bom = menor mudança estavel.** Patch de 1 branch/retorno no host > NOP cego dentro da VM.
 
-## Fluxo
-1. **Identificar protetor/ofuscador:** VMProtect, Themida/WinLicense, ASProtect, Enigma, Obsidium, Armadillo, Safengine, custom, .NET obfuscator, JS packer, etc. Evidencia: sections, entropy, imports, strings, syscalls, anti-debug, comportamento.
-2. **Mapear superficie:** o que o app faz (login, trial, serial, HWID, feature gate, server check), onde falha, quais APIs chama, o que grava/le.
-3. **Achar ponto fraco (vulnerabilidade de crack):**
- - check de licenca fora da VM
- - comparacao/branch no codigo host (nao virtualizado)
- - IAT/hook point (VirtualProtect, GetProcAddress, LoadLibrary, WinAPI de rede/registro/tempo)
- - anti-debug/anti-dump que pode ser neutralizado para chegar ao OEP
- - integrity check com cobertura incompleta
- - dump possivel apos unpack/decrypt em memoria
- - retorno de API spoofavel (registro, arquivo, tempo, rede, crypto)
- - string/resource/script/config exposta
- - handler de VM com entrada/saida observavel
-4. **Escolher entrada:**
- - boundary patch/hook
- - dump + rebuild + patch no binario limpo
- - hook de API de decisao
- - proxy DLL/wrapper
- - bypass de anti-debug + trace ate decisao
-5. **Executar:** aplicar no ponto fraco, preservando original.
-6. **Validar:** copia limpa, gate passa, feature funciona, sem crash.
-7. **Registrar aprendizado:** salvar padrao em `references/lessons.md`.
+## Fluxo senior
+1. **Fingerprint**
+   - VMProtect: `.vmp0/.vmp1/.vmp2`, secao vazia com entropy alta, imports minimos (LoadLibrary/GetProcAddress), strings "VMProtect" (as vezes removidas), jump para secao VMP, handlers com dispatcher.
+   - Themida/WinLicense: `.themida/.winlice`, TLS callbacks, secao com nome suspeito/aleatorio, checagem de debug logo no entry, imports escondidos, "Oreans" em recursos/strings (nem sempre).
+   - Confirmar com: sections+entropy, entrypoint, IAT, strings, comportamento em debugger (fecha/crasha = anti-debug).
+2. **Mapear o gate (o que bloqueia)**
+   - Coletar sintoma: "invalid license", "trial expired", "wrong serial", nag, feature desativada.
+   - Achar string/mensagem/API (MessageBox, DialogBox, SetWindowText, escrita em log).
+   - Xref da string -> funcao que decide -> quem chama -> onde a VM entra/sai.
+3. **Escolher boundary (ordem de preferencia)**
+   - A) Branch/retorno no host depois da VM (retorno bool/int/status).
+   - B) API decisiva chamada pela rotina (RegQueryValue, CreateFile, GetSystemTime, WinHttpSendRequest, BCryptVerifySignature, strcmp/memcmp).
+   - C) Hook na funcao de decisao (IAT/inline/EAT/proxy) para forcar retorno.
+   - D) Dump + rebuild IAT + patch no binario limpo (quando protegido por packer/virtualizacao de secao).
+   - E) Patch interno/handler de VM (ultimo recurso, por evidência).
+4. **Executar com evidencia**
+   - Trabalhar em copia + snapshot da VM.
+   - Anotar: RVA/fileoff, bytes originais, bytes novos, motivo, build/hash alvo.
+5. **Validar**
+   - Abre sem bloqueio, feature liberada, restart ok, sem crash atrasado, sem check redundante rearmando.
+   - Testar o caminho "feliz" real (salvar/exportar/funcao paga).
 
+## VMProtect — playbook pratico
 
-## Criterio de entrada (ganho real)
-- Nunca patchar bytecode VM primeiro.
-- Prioridade: boundary host, retorno de funcao, API decisiva, check fora da VM, dump/OEP.
-- So considerar patch interno de VM quando nao houver boundary viavel.
+### Sinais
+- Sections: `.vmp0` (codigo), `.vmp1` (dados/virtualizado), `.vmp2` as vezes.
+- PE: poucos imports, entrypoint na secao VMP, relocs estranhos.
+- Runtime: CPU spikes em rotinas protegidas, code mutate, anti-debug agressivo (se habilitado).
 
-## Evidencia minima
-- Protetor identificado (nome + confianca + sinais).
-- Ponto fraco escolhido (endereco/API/funcao + por que).
-- Rota aplicada e validacao (antes/depois).
+### Como achar o boundary
+- **Strings**: procure strings de erro/licenca no binario e no memory dump em runtime. Muitas vezes a string fica no host.
+- **API trace**: break em `RegQueryValueExW/A`, `CreateFileW`, `GetVolumeInformation*`, `GetLocalTime`, `WinHttp*`, `send/recv`, `MessageBoxW`. Veja call stack quando a mensagem de erro aparece.
+- **Retorno de funcao virtualizada**: funcao entra na VM e volta com AL/EAX/flag. Trace curto so entrada/saida (nao stepar a VM toda). Logue RCX/RDX/R8/R9 na entrada e RAX+ZF/flags na saida.
+- **Comparacao no host**: apos retorno da call virtualizada, costuma ter `test eax,eax` / `cmp al,1` / `je/jne` -> esse e o patch alvo.
 
-## Playbook por protetor
+### Rota de crack (VMProtect)
+1. Rodar no x64dbg/ScyllaHide (ou VM com debugger). Bypass anti-debug so o necessario.
+2. BP em APIs de dialogo/erro: `MessageBoxW`, `MessageBoxTimeoutW`, `TaskDialog*`, `SetWindowTextW` (filtrar). Disparar o gate.
+3. Quando parar, subir call stack ate funcao do app (nao kernel32). Identificar caller antes da VM.
+4. Encontrar a call que cai na secao `.vmp*` e retorna. Marcar retorno (endereco apos CALL).
+5. Patch minimo:
+   - `xor eax,eax; ret` / `mov al,1; ret` (se for funcao de check)
+   - inverter `je/jne` ou `mov eax,1` no host apos retorno
+   - NOP de jump para "bad path" (com cuidado de tamanho)
+6. Se a funcao inteira foi virtualizada e nao ha branch host:
+   - hook no inicio da funcao (prologo) para retornar sucesso (se assinatura conhecida)
+   - ou hook API interna que a VM chama para validar (tempo/registro/rede/crypto)
+   - ou dump de memoria apos unpack de secao e reconstruir (avancado)
 
-### VMProtect
-- Sinais: `.vmp0/.vmp1/.vmp2`, poucos imports, handlers VM, entropy alta.
-- Pontos fracos comuns: checks fora da VM (license/UI/file/registry), retorno de funcao virtualizada, chamadas API ao redor da VM, strings/constantes ainda no host.
-- Acoes: trace de entrada/saida da rotina protegida; hook no boundary; localizar branch apos retorno; se necessario dump em runtime e reconstruir.
-- Dica de performance: trace por janela curta (instruction/time budget), nao full trace infinito.
+### Dump/Unpack (quando necessario)
+- Nao presume OEP simples em VMProtect moderno (pode nao ter "unpack" classico). Prefira boundary hook.
+- Se houver unpack/stub: localizar transicao para secao original (`.text`) por breakpoint em execucao na secao (memory breakpoint execute) ou trace de VirtualProtect.
+- Dump com Scylla/x64dbg plugin; reconstruir IAT (Scylla "IAT Autosearch" + "Get Imports" + fix dump). Validar imports quebrados manualmente.
+- Se dump vier com secoes ainda virtualizadas: patch no dump nao resolve; volte para boundary.
 
-### Themida/WinLicense
-- Sinais: `.themida/.winlice`, anti-debug/VM pesado, virtualizacao, Tls callbacks.
-- Pontos fracos comuns: checks de licenca/HWID em camadas que retornam para host; APIs de registro/arquivo/tempo; momento pos-unpack/OEP.
-- Acoes: ambiente controlado, bypass anti-debug, chegar ao codigo real desprotegido, dump + IAT rebuild, patch no check real.
+### Anti-debug (VMProtect options)
+- Sintomas: `NtQueryInformationProcess`, `CheckRemoteDebuggerPresent`, `NtSetInformationThread` (hide), timing/RDTSC, trap flag, hardware BP detection.
+- Acoes: ScyllaHide/TitanHide profile; patch/hook APIs de debug; evitar hardware BP no inicio (usar software BP apos estabilizar); se fecha silencioso, logar `NtTerminateProcess`/`ExitProcess`.
+- Nao desabilitar tudo de uma vez: so o que bloqueia seu ponto atual.
 
-### Ofuscadores genericos (.NET/JS/native)
-- .NET: de4dot/dnSpy, string decrypt, control-flow restore, localizar validacao.
-- JS/Electron: desminificar/AST, achar gate, hook/patch e repack.
-- Native packer: OEP + dump + IAT rebuild.
+## Themida / WinLicense — playbook pratico
 
-## Checklist de vulnerabilidades para entrar
-- [ ] Gate fora da VM (host)
-- [ ] Retorno boolean/status facil de forcar
-- [ ] API de tempo/registro/arquivo/rede spoofavel
-- [ ] IAT/import chamando API decisiva
-- [ ] Anti-debug unico (bypassavel)
-- [ ] Dump possivel apos unpack
-- [ ] Integridade nao cobre area do patch
-- [ ] Strings/recursos/config com gate
-- [ ] Scheduler/timer de recheck
-- [ ] Redundancia de checks mapeada
+### Sinais
+- Sections: `.themida`, `.winlice` ou nomes gerados; entrypoint suspeito.
+- Comportamento: anti-debug forte, detecta VM/VMware/VirtualBox (dependendo da opcao), excecoes intencionais, CRC/self-check.
+- Imports: IAT destruida/ofuscada; chamadas resolvidas em runtime.
 
+### Como achar o boundary
+- Themida costuma proteger com camadas: anti-debug -> decrypt -> checagem -> virtualizacao opcional.
+- **Objetivo pratico**: sobreviver ao anti-debug, chegar no codigo real (OEP/pos-unpack), dump, reconstruir IAT, e patchar o gate no binario limpo.
+- **APIs de licenca** (WinLicense): chamadas relacionadas a registro/trial/serial/HWID (depende da SDK usada). Trace de `Reg*`, `CreateFile*`, `GetSystemTime*`, `DeviceIoControl` (disk serial), APIs de rede.
+- **String/mensagem**: mesmo metodo do VMProtect - pegar a UI de erro e subir call stack.
 
-## Ativacao automatica (sem palavra-chave)
-Ativar quando:
-- binario parece protegido/empacotado/virtualizado
-- analise estatica esta quebrada, imports faltando, strings cifradas, entrypoint estranha
-- crack simples falhou por protecao/integridade/anti-debug
-- usuario diz "tem VMProtect/Themida/protecao"
+### Rota de crack (Themida/WinLicense)
+1. Ambiente: VM isolada + snapshot. x64dbg com ScyllaHide/TitanHide.
+2. Lidar com anti-debug:
+   - habilitar profile anti-anti-debug
+   - BP em `NtQueryInformationProcess`, `NtSetInformationThread`, `CheckRemoteDebuggerPresent`, `NtClose` (invalid handle)
+   - se detectar VM: desativar checks relevantes (CPUID/hypervisor artifacts) no ambiente ou hookar pontos de deteccao conforme evidencia
+3. Achar OEP / codigo real:
+   - breakpoint em acesso/execucao na secao `.text` original (se existir)
+   - ou break em `VirtualProtect`/`NtProtectVirtualMemory` e seguir para execucao de regiao recem-desprotegida
+   - observar stack para retorno ao user code
+4. Dump no momento certo (codigo ja desprotegido):
+   - Scylla: dump, IAT Autosearch, Get Imports, cortar invalidos, Fix Dump.
+   - Se IAT redirecionada/obfuscada: usar plugin de rebuild adequado (Scylla + tracing de IAT) e validar funcoes criticas.
+5. Patch no dump limpo:
+   - localizar gate por strings/xrefs/API
+   - patchar branch/retorno (menor mudanca)
+   - se WinLicense: achar rotina de checagem (trial/serial/HWID) e forcar sucesso
+6. Validar + repetir apos restart (Themida pode ter checks diferentes por execucao).
 
-## Coordenacao automatica
-- Trabalhar junto com `vuln-hunter` (mapear gates) e `crack-anything` (executar crack).
-- Usar REA/Ghidra/x64dbg/Frida quando necessario.
+### Pontos fracos comuns (Themida/WinLicense)
+- Gate de licenca no host apos VM macro/checagem.
+- Retorno boolean de verificacao (facil forcar).
+- Storage local (registro/arquivo) spoofavel.
+- Trial por data (GetLocalTime/GetSystemTime/Registry) spoofavel.
+- Self-check nao cobre o patch aplicado no dump/rebuild.
 
-## Bootstrap
-- REA: `scripts/ensure-rea.ps1` (portatil, usuario atual).
-- Case: `scripts/new-case.ps1 -TargetName "<alvo>"`.
-- Referencias: `references/protection-points.md`, `references/tooling-rea.md`, `references/lessons.md`.
+## Anti-dump / IAT rebuild (checklist)
+- IAT quebrada: resolver imports em runtime, logar chamadas, reconstruir.
+- Secoes com permissoes estranhas: observar `VirtualProtect` transitions.
+- Dump "roda mas crasha": IAT incompleta, reloc, TLS callback, stolen bytes/OEP errado.
+- Dump muito cedo: codigo ainda cifrado. Dump muito tarde: ja perdeu estado necessario. Testar 2-3 pontos.
 
-## Auto-melhoria (obrigatoria)
-- Antes: ler `references/lessons.md` e chamar `consultar_memoria` no MCP.
-- Depois: registrar alvo/protecao/ponto fraco/rota/resultado.
-- Promover padrao repetido para references.
+## Evidencia para salvar (obrigatorio)
+- alvo: nome, versao, hash
+- protetor: nome + confianca + sinais
+- gate: mensagem/funcao/endpoint
+- boundary escolhido: RVA/fileoff/API/retorno
+- bytes antes/depois (ou hook)
+- resultado: passou? restart? funcao real liberada?
+- limitacao: o que ainda depende de servidor/assinatura real
 
-## Limites
-Nenhum limite de alvo/categoria. Foco em VMProtect, Themida e ofuscadores, mas cobre qualquer protecao.
+## Erros comuns
+- Perder horas dentro da VM em vez de caçar boundary.
+- Patchar e esquecer check redundante (timer/restart/export).
+- Declarar "quebrado" sem testar restart/funcao real.
+- Confundir anti-debug com gate de licenca.
+- Fazer dump no ponto errado e culpar o patch.
 
-## Combine with
-- `CRACKER SKW` (MCP) para fingerprint/interrogatorio/lessons.
-- `crack-anything` para execucao de rota completa.
-- `vuln-hunter` para mapear todos os gates/falhas.
-- `reverse-engineering`, `ghidra-rea-workbench`, `frida-instrumentation`.
-
-## Agent load contract
-When this skill is selected, the agent must:
-1. State `vm-themida-breaker` as the active skill in one short line.
-2. Identify the protector/obfuscator from evidence.
-3. Find the weakest viable boundary/vulnerability before direct VM patching.
-4. Enter through that point and deliver a reproducible crack route.
-5. Log lessons after the case.

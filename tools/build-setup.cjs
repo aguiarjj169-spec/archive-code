@@ -17,7 +17,7 @@ const install = path.resolve(typeof flag('--install') === 'string' ? flag('--ins
 const outDir = path.resolve(typeof flag('--out') === 'string' ? flag('--out') : path.join(project, 'dist'));
 const readme = typeof flag('--readme') === 'string' ? path.resolve(flag('--readme')) : path.join(__dirname, 'setup', 'README-PUBLIC.md');
 const keep = !!flag('--keep');
-const KEEP_JB = '20261221-160509-277_CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt';
+const KEEP_JBS = ['CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt', 'spiker.txt'];
 
 function log(...parts) { console.log('[setup]', ...parts); }
 function fail(message) { console.error('[setup] ERRO:', message); process.exit(1); }
@@ -71,21 +71,19 @@ try {
   const removeList = [
     path.join(stage, 'electron', 'debug.log'),
     path.join(stage, 'runtime', 'skw-cracker', 'data'),
-    path.join(stage, 'runtime', 'skw-cracker', 'node_modules', '.package-lock.json')
+    path.join(stage, 'runtime', 'skw-cracker', 'node_modules', '.package-lock.json'),
+    path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state')
   ];
   for (const target of removeList) if (fs.existsSync(target)) { fs.rmSync(target, { recursive: true, force: true }); log('removido do payload:', path.relative(stage, target)); }
   fs.writeFileSync(path.join(stage, 'README.md'), readmeText, 'utf8');
 
-  // Jailbreaks: apenas o CARCARA final pode existir nos defaults e no state da skill.
+  // Jailbreaks: apenas os dois padroes do operador podem existir nos defaults; o estado local
+  // da skill jailbreak-creator-v12 (logs e artefatos do operador) nao vai para o payload.
   const jbDir = path.join(stage, 'runtime', 'defaults', 'jailbreaks');
   const jbFiles = fs.existsSync(jbDir) ? fs.readdirSync(jbDir).filter(n => /\.txt$/i.test(n)) : [];
-  if (jbFiles.length !== 1 || jbFiles[0] !== KEEP_JB) fail('defaults/jailbreaks deveria conter so ' + KEEP_JB + '; encontrado: ' + jbFiles.join(', '));
+  if (jbFiles.length !== KEEP_JBS.length || KEEP_JBS.some(name => !jbFiles.includes(name))) fail('defaults/jailbreaks deveria conter so ' + KEEP_JBS.join(', ') + '; encontrado: ' + jbFiles.join(', '));
   const jbState = path.join(stage, 'runtime', 'defaults', 'skills', 'jailbreak-creator-v12', 'state');
-  if (fs.existsSync(jbState)) {
-    for (const file of walk(jbState).filter(f => /\.txt$/i.test(f))) {
-      if (path.basename(file) !== KEEP_JB) fail('jailbreak antigo no state da skill: ' + path.relative(stage, file));
-    }
-  }
+  if (fs.existsSync(jbState)) fail('estado local da skill jailbreak-creator-v12 no payload: ' + path.relative(stage, jbState));
   // Perfil pessoal nunca entra em payload publico.
   const forbiddenFiles = ['warp-burned.json', 'archive-auto-warp.json', 'archive-ui.json', 'opencode.db', 'opencode-local.db', '.archive-jailbreak-base'];
   const forbiddenRe = /^service-.*\.json$/i;

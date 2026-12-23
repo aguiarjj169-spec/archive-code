@@ -268,11 +268,15 @@ ipcMain.handle('archive:auto-warp-set', async (event, value) => {
   return writeAutoWarp(value);
 });
 
-// Ditado por voz: o renderer captura o microfone (PCM 16-bit mono) e envia aqui;
-// o main grava um WAV temporario e transcreve localmente com whisper.cpp.
+// Ditado por voz: o renderer captura o microfone (PCM 16-bit mono) e envia aqui.
+// - archive:speech-transcribe: transcricao final de um PCM completo (modelo escolhido nas configuracoes).
+// - archive:dictation-*: parciais em streaming enquanto a fala acontece; o parcial sai por
+//   archive:dictation-partial no mesmo webContents.
+const dictationHub = speech.createDictationHub({ paths });
+
 ipcMain.handle('archive:speech-status', async event => {
   check(event);
-  return speech.status({ paths });
+  return speech.status({ paths, dictationModel: read().dictationModel });
 });
 
 ipcMain.handle('archive:speech-transcribe', async (event, request) => {
@@ -282,9 +286,38 @@ ipcMain.handle('archive:speech-transcribe', async (event, request) => {
     pcm16Base64: typeof req.pcm16Base64 === 'string' ? req.pcm16Base64 : '',
     sampleRate: Number(req.sampleRate) || 16000,
     language: typeof req.language === 'string' && req.language ? req.language : 'pt',
+    dictationModel: typeof req.dictationModel === 'string' && req.dictationModel ? req.dictationModel : read().dictationModel,
     timeoutMs: Number(req.timeoutMs) || 180000
   }, { paths });
 });
+
+ipcMain.handle('archive:dictation-start', async (event, request) => {
+  check(event);
+  const req = request && typeof request === 'object' ? request : {};
+  const sender = event.sender;
+  return dictationHub.start({
+    language: typeof req.language === 'string' && req.language ? req.language : 'pt',
+    dictationModel: typeof req.dictationModel === 'string' && req.dictationModel ? req.dictationModel : read().dictationModel
+  }, payload => {
+    if (!sender.isDestroyed()) sender.send('archive:dictation-partial', payload);
+  });
+});
+
+ipcMain.handle('archive:dictation-push', async (event, request) => {
+  check(event);
+  const req = request && typeof request === 'object' ? request : {};
+  return dictationHub.push(typeof req.id === 'string' ? req.id : '', {
+    pcm16Base64: typeof req.pcm16Base64 === 'string' ? req.pcm16Base64 : '',
+    sampleRate: Number(req.sampleRate) || 16000
+  });
+});
+
+ipcMain.handle('archive:dictation-cancel', async (event, request) => {
+  check(event);
+  return dictationHub.cancel(typeof request?.id === 'string' ? request.id : '');
+});
+
+app.on('before-quit', () => { try { dictationHub.shutdown(); } catch {} });
 
 ipcMain.handle('archive:detect-models', async (event, value) => {
   check(event);
