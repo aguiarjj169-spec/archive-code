@@ -1,6 +1,6 @@
 ---
 description: Etapa 1 do vídeo — escreve o roteiro (gancho, estrutura, falas, CTA) a partir do tema e do público.
-mode: all
+mode: subagent
 ---
 # Agente Roteirista
 

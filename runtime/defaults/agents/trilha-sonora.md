@@ -1,6 +1,6 @@
 ---
 description: Etapa 9 do vídeo — trilha e efeitos sonoros: escolha, corte, níveis e mixagem pronta para a edição.
-mode: all
+mode: subagent
 ---
 # Agente Trilha Sonora
 

@@ -112,29 +112,6 @@ function listAgents() {
   } catch { return []; }
 }
 
-// Arquivos do projeto ativo (primeiro nivel, sem pastas ocultas nem node_modules).
-const SKIP_FILES = new Set(['node_modules', '.git', '.opencode', '.next', 'dist', 'build', '__pycache__', '.venv', 'venv']);
-function listProjectFiles(dir) {
-  try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
-    const files = [];
-    for (const entry of entries) {
-      if (files.length >= 60) break;
-      if (entry.name.startsWith('.') || SKIP_FILES.has(entry.name)) continue;
-      let stat = null;
-      try { stat = fs.statSync(path.join(dir, entry.name)); } catch {}
-      if (!stat) continue;
-      files.push({
-        name: entry.name,
-        dir: entry.isDirectory(),
-        size: entry.isDirectory() ? 0 : stat.size,
-        modified: stat.mtimeMs
-      });
-    }
-    return files.sort((a, b) => b.modified - a.modified);
-  } catch { return []; }
-}
-
 // O estado real e gravado pelo motor CLI em XDG_STATE_HOME/opencode/<SERVICE_FILE>
 // no formato { id, version, url, pid, password }. Aceita tambem o formato legado { port, password }.
 function serviceEndpoint(cfg) {
@@ -422,7 +399,7 @@ ipcMain.handle('archive:save-provider', async (event, value) => {
   catch { return {...saved, reloadPending:true}; }
 });
 
-// Catalogo de APIs gratuitas (inclui provedores locais sem cota e sem chave).
+// Catalogo de APIs gratuitas na nuvem (camada gratis, creditos iniciais e endpoint sem chave).
 ipcMain.handle('archive:free-apis', async event => {
   check(event);
   return providers.freeProviders();
@@ -450,7 +427,7 @@ ipcMain.handle('archive:notes-set', async (event, value) => {
   return writeNotes(value);
 });
 
-// Dados do painel (dashboard): projeto, agentes por etapa, arquivos, notas, fila e sessoes.
+// Dados do painel de Configuracoes: projeto, agentes, notas, fila e sessoes.
 ipcMain.handle('archive:dashboard', async event => {
   check(event);
   const dir = currentProject();
@@ -469,7 +446,6 @@ ipcMain.handle('archive:dashboard', async event => {
     version: paths.VERSION,
     mcp: paths.MCP_NAME,
     agents: listAgents(),
-    files: listProjectFiles(dir),
     notes: readNotes(),
     continuation: readContinue(),
     sessions

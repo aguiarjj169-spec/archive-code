@@ -179,14 +179,14 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
     let base = trimEnd(stripBlock(raw));
     const legacyBoot = !base.trim() || LEGACY_BOOT_RE.test(base) || LEGACY_TITLE_RE.test(base);
     if (legacyBoot) {
-      // Nunca carrega o boot antigo (v1/v2) junto com o jailbreak: parte do boot v3 atual.
+      // Nunca carrega o boot antigo (v1/v2) junto com o jailbreak: parte do boot atual (v5).
       if (!hadBlock) writeBackup(fallback);
       base = fallback;
     } else {
       // Preserva o AGENTS.md do operador; na primeira ativacao guarda para o desativar.
       if (!hadBlock) writeBackup(base);
-      // Sem o boot atual (v3/v4), o jailbreak entraria sem as regras base do Archive Code.
-      if (fallback && !/ARCHIVE-BOOT:[34]/.test(base)) base = fallback + (base.trim() ? '\n\n' + base.replace(/^\s+/, '') : '');
+      // Sem o boot atual (v3/v4/v5), o jailbreak entraria sem as regras base do Archive Code.
+      if (fallback && !/ARCHIVE-BOOT:[345]/.test(base)) base = fallback + (base.trim() ? '\n\n' + base.replace(/^\s+/, '') : '');
     }
     const saved = save(projectDir, { name: payload?.name, text });
     writeAgents(buildAgents(base, { name: saved.name, text }));

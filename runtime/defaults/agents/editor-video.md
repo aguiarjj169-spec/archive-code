@@ -1,6 +1,6 @@
 ---
 description: Etapa 10 do vídeo — edição e montagem: timeline, cortes, ritmo, transições e primeiro corte completo.
-mode: all
+mode: subagent
 ---
 # Agente Editor de Vídeo
 

@@ -1,6 +1,6 @@
 ---
 description: Etapa 2 do vídeo — pesquisa, checagem de fatos, dados, fontes e repertório antes de fechar o roteiro.
-mode: all
+mode: subagent
 ---
 # Agente Pesquisador
 

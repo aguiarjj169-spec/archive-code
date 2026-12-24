@@ -72,24 +72,28 @@ function saveProvider(config,value){
  }
  return {id,name,models:models.length};
 }
-// Catalogo de APIs gratuitas compativeis com OpenAI. Endpoint e politica de cota mudam
-// com o tempo; a lista de modelos e sempre detectada ao vivo em /models, nunca fixada aqui.
-// Os provedores locais (sem chave) sao o uso ilimitado de verdade: rodam no proprio PC.
+// Catalogo de APIs gratuitas na nuvem, compativeis com OpenAI. Endpoint e politica de cota
+// mudam com o tempo; a lista de modelos e sempre detectada ao vivo em /models, nunca fixada aqui.
+// kind: 'free' (camada gratuita recorrente), 'trial' (creditos iniciais) ou 'nokey' (sem chave).
+// Pesquisa de dez/2026; signup aponta para a pagina de criar a chave no provedor.
 const FREE_PROVIDERS=[
- {id:'ollama',name:'Ollama (local, ilimitado)',baseURL:'http://127.0.0.1:11434/v1',key:'none',local:true,note:'Modelos rodando no seu PC: sem cota, sem internet, sem WARP.',signup:'https://ollama.com/download'},
- {id:'lmstudio',name:'LM Studio (local, ilimitado)',baseURL:'http://127.0.0.1:1234/v1',key:'none',local:true,note:'Ligue o servidor local do LM Studio (Developer > Start Server).',signup:'https://lmstudio.ai/'},
- {id:'llamacpp',name:'llama.cpp server (local, ilimitado)',baseURL:'http://127.0.0.1:8080/v1',key:'none',local:true,note:'llama-server --port 8080 com um GGUF carregado.',signup:'https://github.com/ggml-org/llama.cpp'},
- {id:'openrouter',name:'OpenRouter (modelos :free)',baseURL:'https://openrouter.ai/api/v1',key:'required',freeOnly:true,note:'Conta grátis; modelos com sufixo :free custam zero e entram no limite diário do provedor.',signup:'https://openrouter.ai/keys'},
- {id:'groq',name:'Groq Cloud',baseURL:'https://api.groq.com/openai/v1',key:'required',note:'Camada grátis com modelos abertos rápidos (Llama, Qwen, GPT-OSS).',signup:'https://console.groq.com/keys'},
- {id:'gemini',name:'Google Gemini (AI Studio)',baseURL:'https://generativelanguage.googleapis.com/v1beta/openai',key:'required',note:'Chave grátis do AI Studio; camada gratuita com limites por minuto/dia.',signup:'https://aistudio.google.com/apikey'},
- {id:'cerebras',name:'Cerebras Cloud',baseURL:'https://api.cerebras.ai/v1',key:'required',note:'Camada grátis (rate limit por minuto/dia) com modelos abertos.',signup:'https://cloud.cerebras.ai/'},
- {id:'mistral',name:'Mistral AI (La Plateforme)',baseURL:'https://api.mistral.ai/v1',key:'required',note:'Plano Experiment gratuito depois de verificar o telefone.',signup:'https://console.mistral.ai/api-keys/'},
- {id:'github',name:'GitHub Models',baseURL:'https://models.github.ai/inference',key:'required',note:'PAT com permissão models:read; modelos OpenAI, Meta, Mistral e outros.',signup:'https://github.com/settings/tokens'},
- {id:'sambanova',name:'SambaNova Cloud',baseURL:'https://api.sambanova.ai/v1',key:'required',note:'Camada grátis com modelos abertos grandes.',signup:'https://cloud.sambanova.ai/'},
- {id:'nvidia',name:'NVIDIA NIM',baseURL:'https://integrate.api.nvidia.com/v1',key:'required',note:'Créditos gratuitos para modelos NVIDIA e abertos.',signup:'https://build.nvidia.com/'},
- {id:'huggingface',name:'Hugging Face Router',baseURL:'https://router.huggingface.co/v1',key:'required',note:'Créditos grátis mensais; modelos de vários provedores.',signup:'https://huggingface.co/settings/tokens'},
- {id:'cohere',name:'Cohere (Compatibility API)',baseURL:'https://api.cohere.ai/compatibility/v1',key:'required',note:'Chave de trial gratuita, limitada por minuto/mês.',signup:'https://dashboard.cohere.com/api-keys'},
- {id:'pollinations',name:'Pollinations (sem chave)',baseURL:'https://text.pollinations.ai/openai',key:'none',note:'Endpoint comunitário e gratuito, sem chave; disponibilidade e modelos variam.',signup:'https://pollinations.ai/'}
+ {id:'gemini',name:'Google AI Studio (Gemini)',baseURL:'https://generativelanguage.googleapis.com/v1beta/openai',key:'required',kind:'free',note:'Camada gratuita do AI Studio com limites por minuto e por dia; modelos Gemini.',signup:'https://aistudio.google.com/apikey'},
+ {id:'groq',name:'Groq Cloud',baseURL:'https://api.groq.com/openai/v1',key:'required',kind:'free',note:'Camada grátis com modelos abertos rápidos (Llama, Qwen, GPT-OSS).',signup:'https://console.groq.com/keys'},
+ {id:'openrouter',name:'OpenRouter (modelos :free)',baseURL:'https://openrouter.ai/api/v1',key:'required',freeOnly:true,kind:'free',note:'Modelos com sufixo :free custam zero: cerca de 20 req/min e 50 req/dia sem crédito.',signup:'https://openrouter.ai/keys'},
+ {id:'cloudflare',name:'Cloudflare Workers AI',baseURL:'https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1',key:'required',kind:'free',note:'10 mil Neurons por dia grátis; troque {account_id} pelo ID da conta no painel Cloudflare.',signup:'https://dash.cloudflare.com/'},
+ {id:'cohere',name:'Cohere (Compatibility API)',baseURL:'https://api.cohere.ai/compatibility/v1',key:'required',kind:'free',note:'Chave de trial gratuita: 20 req/min e mil requisições por mês.',signup:'https://dashboard.cohere.com/api-keys'},
+ {id:'sambanova',name:'SambaNova Cloud',baseURL:'https://api.sambanova.ai/v1',key:'required',kind:'free',note:'Camada grátis: 20 req/min, 20 req/dia e 200 mil tokens/dia em modelos abertos grandes.',signup:'https://cloud.sambanova.ai/'},
+ {id:'nvidia',name:'NVIDIA NIM',baseURL:'https://integrate.api.nvidia.com/v1',key:'required',kind:'free',note:'Créditos gratuitos para modelos NVIDIA e abertos; a chave sai do build.nvidia.com.',signup:'https://build.nvidia.com/settings/api-keys'},
+ {id:'zai',name:'Z.ai (GLM)',baseURL:'https://api.z.ai/api/paas/v4',key:'required',kind:'free',note:'GLM-4.7-Flash na camada grátis; a chave fica no painel Z.ai.',signup:'https://z.ai/manage-apikey/apikey-list'},
+ {id:'bigmodel',name:'BigModel (Zhipu)',baseURL:'https://open.bigmodel.cn/api/paas/v4',key:'required',kind:'free',note:'Camada grátis com GLM; a chave é criada no centro de usuários BigModel.',signup:'https://open.bigmodel.cn/usercenter/apikeys'},
+ {id:'modelscope',name:'ModelScope (Inference API)',baseURL:'https://api-inference.modelscope.cn/v1',key:'required',kind:'free',note:'200 créditos de inferência por dia; exige conta Alibaba Cloud com verificação real.',signup:'https://www.modelscope.cn/my/myaccesstoken'},
+ {id:'aionlabs',name:'AionLabs',baseURL:'https://api.aionlabs.ai/v1',key:'required',kind:'free',note:'Camada grátis diária; cadastro pede cartão de crédito verificado.',signup:'https://www.aionlabs.ai/'},
+ {id:'pollinations',name:'Pollinations (sem chave)',baseURL:'https://text.pollinations.ai/openai',key:'none',kind:'nokey',note:'Endpoint comunitário e gratuito, sem chave; disponibilidade e modelos variam.',signup:'https://pollinations.ai/'},
+ {id:'alibaba',name:'Alibaba Model Studio (Singapura)',baseURL:'https://dashscope-intl.aliyuncs.com/compatible-mode/v1',key:'required',kind:'trial',note:'Créditos de teste iniciais para Qwen e outros modelos; conta internacional.',signup:'https://modelstudio.console.alibabacloud.com/'},
+ {id:'scaleway',name:'Scaleway Generative APIs',baseURL:'https://api.scaleway.ai/v1',key:'required',kind:'trial',note:'1 milhão de tokens grátis no início; depois o uso passa a ser pago.',signup:'https://console.scaleway.cloud/'},
+ {id:'cerebras',name:'Cerebras Cloud',baseURL:'https://api.cerebras.ai/v1',key:'required',kind:'trial',note:'Créditos iniciais (US$ 5 por 30 dias com cartão); sem camada grátis recorrente.',signup:'https://cloud.cerebras.ai/'},
+ {id:'novita',name:'Novita AI',baseURL:'https://api.novita.ai/v3/openai',key:'required',kind:'trial',note:'Créditos de teste iniciais para modelos abertos e de imagem.',signup:'https://novita.ai/'},
+ {id:'aihubmix',name:'AIHubMix',baseURL:'https://aihubmix.com/v1',key:'required',kind:'trial',note:'Créditos de boas-vindas e uma chave única para vários modelos.',signup:'https://console.aihubmix.com/token'}
 ];
 function freeProviders(){return FREE_PROVIDERS.map(p=>({...p}));}
 module.exports={connection,modelIDs,detectModels,saveProvider,freeProviders};

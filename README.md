@@ -1,10 +1,10 @@
 # Archive Code
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: Auto WARP, ditado por voz offline, computer-use com visão da tela, um painel OLED no chat, agentes separados por etapa, catálogo de APIs grátis e atualização automática pelo GitHub. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas coisas que o OpenCode não tem: Auto WARP, ditado por voz offline, computer-use com visão da tela, um hub de Configurações OLED no chat, agentes automáticos com skills, catálogo de APIs grátis na nuvem e atualização automática pelo GitHub. O motor continua sendo o OpenCode (MIT, `LICENSE`); o resto é este repositório. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar no Windows
 
-Baixe o `ArchiveCode-Setup.exe` no [release v2.6.0](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.6.0) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**.
+Baixe o `ArchiveCode-Setup.exe` no [release v2.7.0](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.7.0) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**.
 
 O instalador extrai tudo em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalhos `Archive Code.lnk` na Área de Trabalho e no Menu Iniciar, registra o app em Aplicativos instalados e confere o Cloudflare WARP: se estiver faltando, baixa o MSI oficial e pede UAC só para instalar em silêncio. Se tiver um Archive Code aberto na pasta de destino, ele fecha as instâncias antes de sobrescrever.
 
@@ -22,19 +22,19 @@ Opções de linha de comando, se precisar:
 | `/wait-pid=<pid>` | espera o processo indicado (o app antigo) sair antes de extrair; mata depois de 20 s |
 | `/log=<arquivo>` | grava o progresso em texto |
 
-**Atualiza sozinho.** O app olha os releases do GitHub 12 s depois de abrir e a cada 6 h. Se achar uma versão estável mais nova com `ArchiveCode-Setup.exe`, baixa para `%TEMP%\archive-update`, confere o SHA-256 publicado, roda o setup com `/silent /no-launch /wait-pid=<pid>` e se fecha para a instalação terminar. Sem internet ele só ignora e tenta depois. Para desligar, `ARCHIVE_DISABLE_UPDATE=1`; para apontar para outra API, `ARCHIVE_UPDATE_API`. Também dá para checar na mão em **Painel → Atualizações**.
+**Atualiza sozinho.** O app olha os releases do GitHub 12 s depois de abrir e a cada 6 h. Se achar uma versão estável mais nova com `ArchiveCode-Setup.exe`, baixa para `%TEMP%\archive-update`, confere o SHA-256 publicado, roda o setup com `/silent /no-launch /wait-pid=<pid>` e se fecha para a instalação terminar. Sem internet ele só ignora e tenta depois. Para desligar, `ARCHIVE_DISABLE_UPDATE=1`; para apontar para outra API, `ARCHIVE_UPDATE_API`. Também dá para checar na mão em **Configurações → Atualizações**.
 
 **Desinstalar.** Aplicativos instalados → Archive Code (ou `uninstall.exe /silent`, com `/purge` para apagar também `%APPDATA%\ai.archive.desktop` e `%USERPROFILE%\.config\archive`).
 
 ## O que tem dentro
 
-O **Painel OLED** abre pelo botão `Painel` na barra do chat ou por `Ctrl+Shift+D`, e aparece uma vez por sessão quando o app inicia (dá para desligar nas Configurações). É tudo preto puro, com views de visão geral, agentes, tarefas, notas, arquivos, atividade, aparência e atualizações. Em Aparência você troca o fundo entre Tropa, Aurora, Nebulosa, Grade, Monocromático ou uma imagem própria por URL.
+As **Configurações** abrem pelo botão `Configurações` na barra do chat ou por `Ctrl+Shift+D`, e aparecem uma vez quando o app inicia (dá para desligar). É um hub OLED preto puro (`#000`), com transições curtas e cartões que entram em cascata, nas seções Geral, Agentes, Tarefas, Notas, Atividade, Aparência e Atualizações — sem a antiga aba de arquivos. Em Aparência você troca o fundo entre Tropa, Aurora, Nebulosa, Grade, Monocromático ou uma imagem própria por URL.
 
-São **20 agentes** em `runtime/defaults/agents`: `master` como primário, `analisador`, treze do fluxo de vídeo (roteirista, pesquisador, diretor-criativo, storyboard, prompt-visual, gerador-imagens, animador, locutor, trilha-sonora, editor-video, legendas, renderizador, publicador) e cinco gerais (programador, designer-ui, redator, revisor, seguranca-re). Cada um cuida de uma etapa só.
+São **20 agentes** em `runtime/defaults/agents`, mas o seletor do compositor mostra só `master`. Os outros 19 são subagentes que a própria IA aciona quando a etapa pede: `analisador`, treze do fluxo de vídeo (roteirista, pesquisador, diretor-criativo, storyboard, prompt-visual, gerador-imagens, animador, locutor, trilha-sonora, editor-video, legendas, renderizador, publicador) e cinco gerais (programador, designer-ui, redator, revisor, seguranca-re). Todo agente e subagente é obrigado a passar pelo roteador de skills e carregar as skills da tarefa.
 
-Tem **um MCP só**, o `archive-skills`, com 51 ferramentas: as 33 nativas (skills, memória do projeto, computer-use, scan de padrão) mais as 18 do CRACKER SKW v3 com prefixo `skw_`, sendo `skw_crackear` a porta de entrada. O `AGENTS.md` (boot v4) manda a IA consultar as 140 skills em todo pedido. Os nomes antigos de MCP são limpos do config ao iniciar.
+Tem **um MCP só**, o `archive-skills`, com 51 ferramentas: as 33 nativas (skills, memória do projeto, computer-use, scan de padrão) mais as 18 do CRACKER SKW v3 com prefixo `skw_`, sendo `skw_crackear` a porta de entrada. O `AGENTS.md` (boot v5) manda a IA consultar as 140 skills em todo pedido. Os nomes antigos de MCP são limpos do config ao iniciar.
 
-O botão de provedores traz um **catálogo de APIs grátis** com 14 opções: Ollama, LM Studio e llama.cpp rodando local sem chave, Pollinations na nuvem sem chave, e OpenRouter, Groq, Gemini, Cerebras, GitHub Models, Hugging Face, Mistral, NVIDIA, SambaNova e Cohere com chave grátis. O botão "Usar este" já abre o diálogo do provedor preenchido. Instalação nova continua sem provedor e sem projeto padrão — você conecta o que quiser.
+O botão de provedores traz um **catálogo de APIs grátis só na nuvem** com 17 opções, cada uma com link direto para criar a chave: camada grátis de Gemini, Groq, OpenRouter (só modelos `:free`), Cloudflare Workers AI, Cohere, SambaNova, NVIDIA NIM, Z.ai, BigModel, ModelScope e AionLabs; Pollinations sem chave; e créditos iniciais de Alibaba, Scaleway, Cerebras, Novita e AIHubMix. O botão "Usar este" já abre o diálogo do provedor preenchido. Instalação nova continua sem provedor e sem projeto padrão — você conecta o que quiser.
 
 O **ditado** usa whisper.cpp com um modelo só, `ggml-large-v3-turbo-q5_0.bin`, tanto para o parcial quanto para a transcrição final. Nada sai do PC, e dá para enviar enquanto ainda está gravando. Não tem seletor de modelo nem fallback.
 

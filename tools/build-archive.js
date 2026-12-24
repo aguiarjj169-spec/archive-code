@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.6.0';
+appPkg.version = '2.7.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.6.0',
+  version: '2.7.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -408,8 +408,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.6.0'") || !pathsFinal.includes("ARCHIVE-BOOT:4") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.6.0, boot v4 ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.7.0'") || !pathsFinal.includes("ARCHIVE-BOOT:5") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.7.0, boot v5 ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -419,8 +419,16 @@ for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'd
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
-if (!agentsDefaultsText.includes('ARCHIVE-BOOT:4') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa')) {
-  fail('AGENTS.md padrao sem boot v4, MCP unico, skw_crackear ou agentes por etapa');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:5') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Painel = Configurações')) {
+  fail('AGENTS.md padrao sem boot v5, MCP unico, skw_crackear, agentes por etapa, skills obrigatorias ou Painel = Configuracoes');
+}
+for (const agentFile of fs.readdirSync(agentsDefaultsDir).filter(n => n.endsWith('.md'))) {
+  const text = fs.readFileSync(path.join(agentsDefaultsDir, agentFile), 'utf8');
+  if (agentFile === 'master.md') {
+    if (/^---[\s\S]*?mode:\s*subagent/.test(text)) fail('master.md nao pode ser subagent (precisa aparecer no seletor)');
+  } else if (!/^---[\s\S]*?mode:\s*subagent/.test(text)) {
+    fail('agente de etapa fora do seletor (mode: subagent ausente): ' + agentFile);
+  }
 }
 const mcpProxyFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
 if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') || !mcpProxyFinal.includes('skw_') || !mcpProxyFinal.includes('ARCHIVE_SKW_PROXY')) {
@@ -429,7 +437,7 @@ if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') ||
 const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
 const providersFinal = fs.readFileSync(path.join(runtimeDst, 'providers.cjs'), 'utf8');
-if (!providersFinal.includes('FREE_PROVIDERS') || !providersFinal.includes('freeProviders') || !providersFinal.includes('openrouter.ai') || !providersFinal.includes('127.0.0.1:11434')) fail('providers.cjs sem catalogo de APIs gratuitas');
+if (!providersFinal.includes('FREE_PROVIDERS') || !providersFinal.includes('freeProviders') || !providersFinal.includes('openrouter.ai') || !providersFinal.includes('text.pollinations.ai') || providersFinal.includes('127.0.0.1:11434') || providersFinal.includes('localhost:11434') || /local\s*:\s*true/.test(providersFinal)) fail('providers.cjs sem catalogo de APIs gratuitas na nuvem');
 for (const rel of ['computer-use.cjs', 'computer-use.ps1', 'screen-stream.cjs', 'screen-stream.ps1', 'speech.cjs']) if (!fs.existsSync(path.join(runtimeDst, rel))) fail('helper ausente: ' + rel);
 const whisperDir = path.join(runtimeDst, 'whisper');
 for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll']) {
@@ -483,8 +491,10 @@ if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPr
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
 if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Não foi possível trocar o IP do WARP') || customRendererFinal.includes('Continuação não enviada')) fail('renderer sem fila de envio do ditado ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
-// v2.6.0: MCP unico com proxy, APIs gratis, ditado de modelo unico, autocorrecao, continuacao, painel OLED e auto update.
+// v2.7.0: hub de Configuracoes OLED, redesign, agentes de etapa fora do seletor e APIs gratis so na nuvem.
 if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel') || customRendererFinal.includes('archive-config-model')) fail('resquicio de modelo multiplo de ditado no overlay');
+if (customMainFinal.includes('SKIP_FILES') || customMainFinal.includes('listProjectFiles') || customRendererFinal.includes('filesTemplate')) fail('aba/painel de arquivos ainda presente no overlay');
+if (!customRendererFinal.includes('Hub de configurações') || !customRendererFinal.includes('Abrir as Configurações ao iniciar o app')) fail('renderer sem hub de Configuracoes v2.7.0');
 for (const marker of ["ipcMain.handle('archive:free-apis'", "ipcMain.handle('archive:continue-get'", "ipcMain.handle('archive:continue-set'", "ipcMain.handle('archive:dashboard'", "ipcMain.handle('archive:notes-get'"]) {
   if (!customMainFinal.includes(marker)) fail('main sem handler: ' + marker);
 }
@@ -492,10 +502,10 @@ for (const marker of ["invoke('archive:free-apis')", "invoke('archive:continue-g
   if (!customPreloadFinal.includes(marker)) fail('preload sem ponte: ' + marker);
 }
 for (const marker of ['archive-dash', 'archive-painel', 'AUTOCORRECT', 'autocorrectAtCaret', 'checkContinuation', 'archive-dash-continue-prompt', 'archive-dash-continue-enabled', 'openDashboard', 'refreshUpdateState', 'onUpdateState']) {
-  if (!customRendererFinal.includes(marker)) fail('renderer sem recurso v2.6.0: ' + marker);
+  if (!customRendererFinal.includes(marker)) fail('renderer sem recurso: ' + marker);
 }
-for (const marker of ['.archive-dash', '.archive-free-item', 'html[data-archive-background="aurora"]', '.archive-painel']) {
-  if (!customCssFinal.includes(marker)) fail('CSS sem estilo v2.6.0: ' + marker);
+for (const marker of ['.archive-dash', '.archive-free-item', 'html[data-archive-background="aurora"]', '.archive-painel', '.archive-provider-hint', 'archive-dash-card-in', 'archive-tab-mark', '.archive-free-badge']) {
+  if (!customCssFinal.includes(marker)) fail('CSS sem estilo: ' + marker);
 }
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 if (!providersRendererFinal.includes('archive-free-open') || !providersRendererFinal.includes('openFreeApis') || !providersRendererFinal.includes('api.freeApis')) fail('archive-providers.js sem catalogo de APIs gratuitas');
@@ -506,9 +516,9 @@ for (const marker of ['api.github.com', 'ArchiveCode-Setup.exe', '/wait-pid=', '
 const bootAgents = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 if (!bootAgents.includes('ggml-large-v3-turbo-q5_0.bin')) fail('renderer sem referencia ao modelo unico de ditado');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.6.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.6.0)');
+if (finalPkgCheck.version !== '2.7.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.7.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.6.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.6.0)');
+if (runtimePkgCheck.version !== '2.7.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.7.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

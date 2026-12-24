@@ -1,6 +1,6 @@
 ---
 description: Etapa 11 do vídeo — legendas: transcrição com tempos, revisão de texto, SRT/VTT e versão embutida.
-mode: all
+mode: subagent
 ---
 # Agente Legendas
 

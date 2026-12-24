@@ -1,6 +1,6 @@
 ---
 description: Agente de escrita e copy — textos longos, copy de conversão, documentação, narrativa e revisão de estilo.
-mode: all
+mode: subagent
 ---
 # Agente Redator
 

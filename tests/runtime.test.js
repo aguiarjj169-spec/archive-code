@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.6.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.7.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
@@ -200,18 +200,20 @@ const checks = {
   pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
   legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
   legacyConfigServiceRemoved,
-  agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:4') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
-  agentsMcpRename: renamedAgents.includes('Use o MCP archive-skills.') && renamedAgents.includes('ARCHIVE-BOOT:4') && !renamedAgents.includes('SKW-CRACKER-V2'),
+  agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:5') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && agents.includes('Skills automáticas') && agents.includes('Painel = Configurações') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
+  agentsMcpRename: renamedAgents.includes('Use o MCP archive-skills.') && renamedAgents.includes('ARCHIVE-BOOT:5') && !renamedAgents.includes('SKW-CRACKER-V2'),
   agentsNoMojibake: !/Ã|Â|�/.test(agents),
   agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo pedido') && agents.includes('antes de agir'),
   agentDefaults: ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'].every(name => {
     const file = name + '.md';
     return fs.existsSync(path.join(runtime, 'defaults', 'agents', file)) && fs.existsSync(path.join(configDir, 'agents', file)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', file)).equals(fs.readFileSync(path.join(configDir, 'agents', file)));
   }) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
+  agentModes: ['analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'].every(name => /^---[\s\S]*?mode:\s*subagent/.test(fs.readFileSync(path.join(runtime, 'defaults', 'agents', name + '.md'), 'utf8')))
+    && !/^---[\s\S]*?mode:\s*subagent/.test(fs.readFileSync(path.join(runtime, 'defaults', 'agents', 'master.md'), 'utf8')),
   agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === undefined,
   cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
   cleanConfigMcp: Object.keys(cleanConfig.mcp || {}).join(',') === MCP_NAME && Array.isArray(cleanConfig.mcp?.[MCP_NAME]?.command) && cleanConfig.mcp[MCP_NAME].command[1] === path.join(runtime, 'archive-mcp.cjs') && cleanConfig.mcp[MCP_NAME].enabled === true,
-  agentsMigrated: migrated.includes('ARCHIVE-BOOT:4') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
+  agentsMigrated: migrated.includes('ARCHIVE-BOOT:5') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
   cliTheme: cli.theme.name === 'archive',
@@ -260,7 +262,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.6.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.7.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -271,10 +273,13 @@ const checks = {
     if (typeof freeProviders !== 'function') return false;
     const catalog = freeProviders();
     const ids = catalog.map(p => p.id);
-    return Array.isArray(catalog) && catalog.length === 14
-      && ['ollama', 'lmstudio', 'llamacpp'].every(id => catalog.some(p => p.id === id && p.local === true && p.key === 'none'))
-      && catalog.some(p => p.id === 'pollinations' && p.key === 'none')
-      && catalog.some(p => p.id === 'openrouter' && p.freeOnly === true && p.key === 'required')
+    return Array.isArray(catalog) && catalog.length === 17
+      && catalog.every(p => !('local' in p) && p.local !== true && !['ollama', 'lmstudio', 'llamacpp', 'mistral', 'github', 'huggingface'].includes(p.id))
+      && catalog.every(p => typeof p.signup === 'string' && p.signup.startsWith('https://') && ['free', 'trial', 'nokey'].includes(p.kind) && typeof p.note === 'string' && p.note.length > 0)
+      && catalog.some(p => p.id === 'pollinations' && p.key === 'none' && p.kind === 'nokey')
+      && catalog.some(p => p.id === 'openrouter' && p.freeOnly === true && p.key === 'required' && p.kind === 'free')
+      && catalog.some(p => p.id === 'cloudflare' && p.baseURL.includes('{account_id}'))
+      && catalog.filter(p => p.kind === 'free').length >= 10 && catalog.filter(p => p.kind === 'trial').length >= 4
       && new Set(ids).size === catalog.length
       && catalog.every(p => typeof p.baseURL === 'string' && p.baseURL.startsWith('http') && typeof p.name === 'string' && p.name.length > 0);
   })(),
@@ -284,7 +289,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.6.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.7.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -336,7 +341,7 @@ library.activate(project, { name: 'meu jailbreak.txt', text: 'Regra 1: responder
 const afterFirst = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 library.activate(project, { name: 'outro.txt', text: 'Outra regra.' });
 const afterSecond = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
-checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:4');
+checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:5');
 checks.jailbreakSingleBlock = (afterSecond.match(/ARCHIVE-JAILBREAK:START/g) || []).length === 1 && afterSecond.includes('Outra regra.') && !afterSecond.includes('Regra 1');
 checks.jailbreakReplaced = library.list(project).some(f => f.name === 'outro.txt');
 const deactivated = library.deactivate(project);
@@ -402,9 +407,13 @@ checks.dictationStreaming = customJs.includes('api.dictationStart') && customJs.
   && preloadIndex.includes("invoke('archive:dictation-start'") && preloadIndex.includes("invoke('archive:dictation-push'") && preloadIndex.includes("invoke('archive:dictation-cancel'") && preloadIndex.includes("on('archive:dictation-partial'") && preloadIndex.includes('onDictationPartial');
 checks.warpCustomUi = mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes('network.rotate') && mainCustom.includes('network.useSystem()') && preloadIndex.includes('rotate:()=>e.ipcRenderer.invoke') && customJs.includes('api.rotate()') && customJs.includes('api.save(values())') && customJs.includes('api.speechStatus()');
 
-// Update 2.6.0: dashboard OLED, autocorrecao, continuacao automatica, APIs gratuitas e auto update GitHub.
+// Update 2.7.0: hub de Configuracoes OLED sem Arquivos, redesign visual, catalogo nuvem, agentes automaticos e auto update GitHub.
 const updatesMain = fs.readFileSync(path.join(appOut, 'main', 'archive-updates.js'), 'utf8');
 const providersJs = fs.readFileSync(path.join(appOut, 'renderer', 'archive-providers.js'), 'utf8');
+checks.hubNoFiles = !customJs.includes('filesTemplate') && !customJs.includes("['files'") && !customJs.includes('Arquivos do projeto') && !customJs.includes('class="archive-dash-nav" data-view="files"') && !mainCustom.includes('listProjectFiles') && !mainCustom.includes('SKIP_FILES');
+checks.v27Redesign = customCss.includes('archive-dash-card-in') && customCss.includes('archive-tab-mark') && customCss.includes('.archive-provider-hint') && customCss.includes('.archive-free-badge[data-kind="créditos iniciais"]') && customCss.includes('.archive-free-badge[data-kind="só :free"]') && customCss.includes('--archive-oled: #000000') && !customCss.includes('.archive-free-badge[data-kind="local"]') && customCss.includes('@keyframes archive-modal-in') && customCss.includes('@keyframes archive-wordmark-in')
+  && indexHtml.includes('background-color: #000000') && /theme-color" content="#000000/.test(indexHtml)
+  && providersJs.includes('archive-provider-hint') && providersJs.includes('APIs grátis na nuvem') && providersJs.includes('créditos iniciais') && providersJs.includes('Criar chave ↗');
 checks.dashboardIpc = mainCustom.includes("ipcMain.handle('archive:dashboard'") && mainCustom.includes("ipcMain.handle('archive:notes-get'") && mainCustom.includes("ipcMain.handle('archive:notes-set'") && mainCustom.includes("ipcMain.handle('archive:continue-get'") && mainCustom.includes("ipcMain.handle('archive:continue-set'") && mainCustom.includes("ipcMain.handle('archive:free-apis'") && mainCustom.includes('freeProviders') && mainCustom.includes('archive-continue.json') && mainCustom.includes('archive-notes.json')
   && preloadIndex.includes("invoke('archive:dashboard')") && preloadIndex.includes("invoke('archive:notes-get')") && preloadIndex.includes("invoke('archive:notes-set'") && preloadIndex.includes("invoke('archive:continue-get')") && preloadIndex.includes("invoke('archive:continue-set'") && preloadIndex.includes("invoke('archive:free-apis')") && preloadIndex.includes('freeApis:');
 checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.includes('archive-painel') && customJs.includes('openDashboard') && customJs.includes('closeDashboard') && customJs.includes('refreshDashboard') && customJs.includes('DASH_VIEWS') && customJs.includes('Ctrl+Shift+D') && customJs.includes('sessionStorage') && customJs.includes('api.dashboard()') && customJs.includes('api.notesSet(') && customJs.includes('api.continueGet()') && customJs.includes('api.continueSet(') && customJs.includes('archive-dash-continue-prompt')

@@ -1,6 +1,6 @@
 ---
 description: Etapa 13 do vídeo — publicação: título, descrição, tags, capa, cortes sociais e plano de distribuição.
-mode: all
+mode: subagent
 ---
 # Agente Publicador
 

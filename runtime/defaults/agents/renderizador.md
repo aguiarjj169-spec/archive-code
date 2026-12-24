@@ -1,6 +1,6 @@
 ---
 description: Etapa 12 do vídeo — render e export: master, versões por plataforma, codecs, bitrate, verificação do arquivo.
-mode: all
+mode: subagent
 ---
 # Agente Renderizador
 

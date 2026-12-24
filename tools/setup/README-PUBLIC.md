@@ -1,6 +1,6 @@
-# Archive Code 2.6.0
+# Archive Code 2.7.0
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: Auto WARP, ditado por voz offline, computer-use com visão da tela, painel OLED no chat, agentes separados por etapa, catálogo de APIs grátis e atualização automática pelo GitHub. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: Auto WARP, ditado por voz offline, computer-use com visão da tela, hub de Configurações OLED no chat, agentes automáticos com skills, catálogo de APIs grátis na nuvem e atualização automática pelo GitHub. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar
 
@@ -20,16 +20,16 @@ Precisa de Windows 10/11 x64 e uns 1,2 GB livres.
 | `/wait-pid=<pid>` | espera o processo indicado sair antes de extrair |
 | `/log=<arquivo>` | grava o progresso em texto |
 
-**Atualiza sozinho.** O app confere os releases do GitHub 12 s depois de abrir e a cada 6 h, baixa o `ArchiveCode-Setup.exe` mais novo, valida o SHA-256, instala com `/silent /no-launch /wait-pid=<pid>` e se fecha. Offline não quebra nada. `ARCHIVE_DISABLE_UPDATE=1` desliga; o Painel → Atualizações também tem botão de checar na hora.
+**Atualiza sozinho.** O app confere os releases do GitHub 12 s depois de abrir e a cada 6 h, baixa o `ArchiveCode-Setup.exe` mais novo, valida o SHA-256, instala com `/silent /no-launch /wait-pid=<pid>` e se fecha. Offline não quebra nada. `ARCHIVE_DISABLE_UPDATE=1` desliga; Configurações → Atualizações também tem botão de checar na hora.
 
 **Desinstalar.** Aplicativos instalados → Archive Code (ou `uninstall.exe /silent`, com `/purge` para apagar também os dados do usuário).
 
 ## O que tem aqui dentro
 
-- **Painel OLED** (`Painel` na barra ou `Ctrl+Shift+D`): preto puro, views de visão geral, agentes, tarefas, notas, arquivos, atividade, aparência e atualizações. Fundos Tropa, Aurora, Nebulosa, Grade, Monocromático ou imagem própria por URL.
-- **20 agentes**: `master`, `analisador`, treze do fluxo de vídeo (roteirista → publicador) e cinco gerais (programador, designer-ui, redator, revisor, seguranca-re).
+- **Configurações OLED** (`Configurações` na barra ou `Ctrl+Shift+D`): preto puro, animações curtas e seções Geral, Agentes, Tarefas, Notas, Atividade, Aparência e Atualizações — sem aba de arquivos. Fundos Tropa, Aurora, Nebulosa, Grade, Monocromático ou imagem própria por URL.
+- **20 agentes**: só `master` no seletor; os outros 19 (analisador, treze do fluxo de vídeo, cinco gerais) são subagentes acionados pela própria IA, e todos passam pelo roteador de skills.
 - **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). Mais nada de MCP separado.
-- **APIs grátis**: Ollama, LM Studio e llama.cpp locais, Pollinations sem chave, e OpenRouter, Groq, Gemini, Cerebras, GitHub Models, Hugging Face, Mistral, NVIDIA, SambaNova e Cohere com chave grátis.
+- **APIs grátis só na nuvem** (17 opções, com link de cadastro): camada grátis de Gemini, Groq, OpenRouter (`:free`), Cloudflare Workers AI, Cohere, SambaNova, NVIDIA NIM, Z.ai, BigModel, ModelScope e AionLabs; Pollinations sem chave; créditos iniciais de Alibaba, Scaleway, Cerebras, Novita e AIHubMix.
 - **Ditado offline** com um modelo só, `ggml-large-v3-turbo-q5_0.bin`, para parcial e final. O áudio não sai do PC.
 - **Autocorreção** de palavras comuns em pt-BR ao digitar espaço (`nao ` → `não `, `videos ` → `vídeos `) e **continuação automática** com prompt salvo enviado quando a tarefa termina.
 - **Auto WARP** e WarpRotate como sempre, com botão `Internet normal`. Estado em `%USERPROFILE%\.config\archive\archive-auto-warp.json`.

@@ -1,6 +1,6 @@
 ---
 description: Agente de engenharia de software — implementa, compila, testa e entrega código completo no projeto aberto.
-mode: all
+mode: subagent
 ---
 # Agente Programador
 

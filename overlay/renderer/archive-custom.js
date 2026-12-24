@@ -340,7 +340,7 @@
     dialog.className = 'archive-modal archive-config-modal';
     dialog.innerHTML = `
       <h2>Archive Code · Configurações</h2>
-      <p>Troca de IP, aparência do painel e ditado por voz. Tudo fica salvo no perfil do Archive Code.</p>
+      <p>Troca de IP, aparência do app e ditado por voz. Tudo fica salvo no perfil do Archive Code.</p>
       <section class="archive-config-section">
         <h3>Troca de IP</h3>
         <div class="archive-config-choices" role="radiogroup" aria-label="Método de troca de IP">
@@ -362,7 +362,7 @@
       </section>
       <section class="archive-config-section">
         <h3>Aparência e interface</h3>
-        <label class="archive-check-line"><input type="checkbox" class="archive-config-dashboard"> Abrir o painel ao iniciar (dashboard OLED)</label>
+        <label class="archive-check-line"><input type="checkbox" class="archive-config-dashboard"> Abrir as Configurações ao iniciar (hub OLED)</label>
         <label class="archive-check-line"><input type="checkbox" class="archive-config-autocorrect"> Autocorreção em português ao digitar espaço</label>
         <label>Plano de fundo
           <select class="archive-config-bg">
@@ -1564,13 +1564,12 @@
     }
   }
 
-  // ---------------------------------------------------------------- Painel (dashboard OLED)
+  // ---------------------------------------------------------------- Configurações (hub OLED)
   const DASH_VIEWS = [
-    ['overview', 'Visão geral', '◈'],
+    ['overview', 'Geral', '◈'],
     ['agents', 'Agentes', '⬡'],
     ['tasks', 'Tarefas', '✓'],
     ['notes', 'Notas', '✎'],
-    ['files', 'Arquivos', '▤'],
     ['activity', 'Atividade', '◷'],
     ['appearance', 'Aparência', '◐'],
     ['updates', 'Atualizações', '↻']
@@ -1595,13 +1594,6 @@
   function escHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
-  function formatBytes(n) {
-    const value = Number(n) || 0;
-    if (value < 1024) return value + ' B';
-    if (value < 1048576) return (value / 1024).toFixed(1) + ' KB';
-    if (value < 1073741824) return (value / 1048576).toFixed(1) + ' MB';
-    return (value / 1073741824).toFixed(2) + ' GB';
-  }
   function initialsOf(name) {
     return String(name || '?').split(/[-_\s]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
   }
@@ -1624,24 +1616,24 @@
     el.className = 'archive-dash';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'Painel do Archive Code');
+    el.setAttribute('aria-label', 'Configurações do Archive Code');
     el.innerHTML = `
       <aside class="archive-dash-side">
-        <div class="archive-dash-brand"><span class="archive-dash-logo" aria-hidden="true">A</span><div><strong>ARCHIVE CODE</strong><small>Make things simple</small></div></div>
-        <nav class="archive-dash-nav" aria-label="Seções do painel">
+        <div class="archive-dash-brand"><span class="archive-dash-logo" aria-hidden="true">A</span><div><strong>ARCHIVE CODE</strong><small>Hub de configurações</small></div></div>
+        <nav class="archive-dash-nav" aria-label="Seções das configurações">
           ${DASH_VIEWS.map(([id, label, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${label}</span></button>`).join('')}
         </nav>
         <div class="archive-dash-sidefoot">
-          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.6.0')}</span>
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.7.0')}</span>
           <button type="button" class="archive-dash-back">Voltar ao chat</button>
         </div>
       </aside>
       <main class="archive-dash-main">
         <header class="archive-dash-top">
-          <div><p class="archive-dash-eyebrow">Painel · Archive Code</p><h2 class="archive-dash-title">Visão geral</h2><p class="archive-dash-sub"></p></div>
+          <div><p class="archive-dash-eyebrow">Configurações · Archive Code</p><h2 class="archive-dash-title">Geral</h2><p class="archive-dash-sub"></p></div>
           <div class="archive-dash-top-actions">
             <button type="button" class="archive-dash-refresh">Atualizar</button>
-            <button type="button" class="archive-dash-close" aria-label="Fechar painel">✕</button>
+            <button type="button" class="archive-dash-close" aria-label="Fechar configurações">✕</button>
           </div>
         </header>
         <div class="archive-dash-content" tabindex="-1"></div>
@@ -1688,10 +1680,10 @@
       if (upd) updateState = upd;
       if (autoWarp) autoWarpState = autoWarp.enabled === true;
       if (cont) continuation = { ...continuation, ...cont };
-      if (showToast) toast('Painel atualizado.', 3000);
+      if (showToast) toast('Configurações atualizadas.', 3000);
       renderDashboard();
     } catch (error) {
-      if (showToast) toast('Painel: ' + (error?.message || String(error)), 9000);
+      if (showToast) toast('Configurações: ' + (error?.message || String(error)), 9000);
     } finally { dashLoading = false; }
   }
 
@@ -1711,7 +1703,6 @@
   function overviewTemplate() {
     const d = dashData || {};
     const agents = orderedAgents(d.agents);
-    const files = d.files || [];
     const notes = d.notes || [];
     const sessions = d.sessions || [];
     const steps = [
@@ -1747,11 +1738,6 @@
           <div class="archive-dash-card-head"><h3>Notas</h3><span class="archive-dash-chip">${notes.length}</span></div>
           ${notes.length ? `<ul class="archive-dash-mini">${notes.slice(0, 3).map(note => `<li data-done="${note.done}">${escHtml(note.text.slice(0, 90))}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Sem notas ainda.</p>'}
           <button type="button" class="archive-dash-link" data-goto="notes">Abrir notas →</button>
-        </article>
-        <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Arquivos do projeto</h3><span class="archive-dash-chip">${files.length}</span></div>
-          ${files.length ? `<ul class="archive-dash-mini">${files.slice(0, 5).map(file => `<li>${file.dir ? '▸ ' : ''}${escHtml(file.name)}${file.dir ? '' : ' · ' + formatBytes(file.size)}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Pasta do projeto vazia.</p>'}
-          <button type="button" class="archive-dash-link" data-goto="files">Ver arquivos →</button>
         </article>
         <article class="archive-dash-card">
           <div class="archive-dash-card-head"><h3>Atividade</h3><span class="archive-dash-chip">${sessions.length}</span></div>
@@ -1807,7 +1793,7 @@
             <button type="button" data-action="rotate-ip">Trocar IP agora</button>
             <button type="button" data-action="system-ip">Usar internet normal</button>
           </div>
-          <p class="archive-dash-note">Para comando próprio de troca de IP, abra Configurações no compositor.</p>
+          <p class="archive-dash-note">Para comando próprio de troca de IP, abra o modal de Configurações no compositor (engrenagem).</p>
         </section>
       </div>`;
   }
@@ -1827,17 +1813,6 @@
             <span>${escHtml(note.text)}</span>
             <button type="button" class="archive-dash-note-remove" data-action="remove-note" data-id="${escHtml(note.id)}" aria-label="Excluir nota">✕</button>
           </li>`).join('')}</ul>` : '<p class="archive-dash-empty">Sem notas ainda. Use o campo acima para anotar ideias, tarefas e lembretes.</p>'}
-      </section>`;
-  }
-
-  function filesTemplate() {
-    const files = dashData?.files || [];
-    const dir = dashData?.projectDir || '';
-    return `
-      <section class="archive-dash-card">
-        <div class="archive-dash-card-head"><h3>Arquivos do projeto</h3><span class="archive-dash-chip">${files.length}</span></div>
-        <p class="archive-dash-path">${escHtml(dir || 'Projeto ativo indisponível')}</p>
-        ${files.length ? `<table class="archive-dash-table"><thead><tr><th>Nome</th><th>Tamanho</th><th>Modificado</th></tr></thead><tbody>${files.map(file => `<tr><td>${file.dir ? '▸ ' : ''}${escHtml(file.name)}</td><td>${file.dir ? 'pasta' : formatBytes(file.size)}</td><td>${file.modified ? formatDate(file.modified) : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="archive-dash-empty">Nenhum arquivo no primeiro nível do projeto.</p>'}
       </section>`;
   }
 
@@ -1875,7 +1850,7 @@
       <section class="archive-dash-card">
         <h3>Comportamento</h3>
         <label class="archive-dash-check"><input type="checkbox" class="archive-dash-autocorrect" ${settings?.autocorrect === false ? '' : 'checked'}> Autocorreção em português ao digitar espaço</label>
-        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-default" ${settings?.dashboard === false ? '' : 'checked'}> Abrir este painel ao iniciar o app</label>
+        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-default" ${settings?.dashboard === false ? '' : 'checked'}> Abrir as Configurações ao iniciar o app</label>
         <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-appearance">Salvar aparência</button></div>
       </section>`;
   }
@@ -1887,7 +1862,7 @@
     return `
       <section class="archive-dash-card archive-dash-updates">
         <div class="archive-dash-card-head"><h3>Atualizações</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${state.hasUpdate ? 'Disponível' : (state.phase === 'up-to-date' ? 'Em dia' : '—')}</span></div>
-        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.6.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.7.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
         <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
         ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
         <div class="archive-dash-form-actions">
@@ -1903,7 +1878,6 @@
     if (view === 'agents') return agentsTemplate();
     if (view === 'tasks') return tasksTemplate();
     if (view === 'notes') return notesTemplate();
-    if (view === 'files') return filesTemplate();
     if (view === 'activity') return activityTemplate();
     if (view === 'appearance') return appearanceTemplate();
     if (view === 'updates') return updatesTemplate();
@@ -1940,7 +1914,7 @@
         const saved = await api.autoWarpSet({ enabled: !autoWarpState });
         autoWarpState = saved?.enabled === true;
         applyAutoWarp(autoWarpState);
-        logActivity('Auto WARP ' + (autoWarpState ? 'ligado' : 'desligado') + ' pelo painel.');
+        logActivity('Auto WARP ' + (autoWarpState ? 'ligado' : 'desligado') + ' nas Configurações.');
         if (autoWarpState) scheduleAutoWarpCheck(500);
         renderDashboard();
       } catch (error) { toast('Auto WARP: ' + (error?.message || String(error)), 9000); }
@@ -2043,7 +2017,7 @@
     if (title) title.textContent = view[1];
     if (sub) sub.textContent = dashView === 'overview'
       ? (dashData?.projectDir || 'Projeto ativo') + (dashData?.mcp ? ' · MCP único: ' + dashData.mcp : '')
-      : view[1] + ' · Archive Code v' + (dashData?.version || '2.6.0');
+      : view[1] + ' · Archive Code v' + (dashData?.version || '2.7.0');
     const content = el.querySelector('.archive-dash-content');
     if (!content) return;
     content.dataset.view = dashView;
@@ -2056,7 +2030,7 @@
     if (!state.hasUpdate || !state.latestVersion) return;
     if (updateNotified === state.latestVersion) return;
     updateNotified = state.latestVersion;
-    toast('Atualização ' + state.latestVersion + ' disponível. O Archive Code instala sozinho em instantes; acompanhe no Painel → Atualizações.', 12000);
+    toast('Atualização ' + state.latestVersion + ' disponível. O Archive Code instala sozinho em instantes; acompanhe em Configurações → Atualizações.', 12000);
     logActivity('Atualização ' + state.latestVersion + ' detectada.');
   }
 
@@ -2080,12 +2054,13 @@
   // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
   const toolbarObservers = new WeakMap();
   // Limites de largura da barra (clientWidth). Medido ao vivo com resize real da janela
-  // (vw 1400 -> 520): com os cortes em 605/680/770 a barra fica com overflow 0 tanto em
-  // repouso quanto com os labels temporarios ("Trocando…", "Criando…") em todas as larguras.
+  // (vw 1400 -> 520): com os cortes em 645/720/810 a barra fica com overflow 0 tanto em
+  // repouso quanto com os labels temporarios ("Trocando…", "Criando…") e o botao
+  // "Configurações" em todas as larguras.
   function updateToolbarDensity(bar) {
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
-    let density = width < 605 ? 'tight' : width < 680 ? 'narrow' : width < 770 ? 'medium' : 'wide';
+    let density = width < 645 ? 'tight' : width < 720 ? 'narrow' : width < 810 ? 'medium' : 'wide';
     if (bar.dataset.density !== density) bar.dataset.density = density;
     // Label temporario pode crescer depois do ultimo resize; sobe a compactacao ate caber.
     while (bar.scrollWidth > bar.clientWidth && density !== 'tight') {
@@ -2158,7 +2133,7 @@
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-painel" aria-label="Abrir o painel do Archive Code" aria-keyshortcuts="Control+Shift+D" title="Painel do Archive Code: agentes, tarefas, notas, arquivos, atividade, aparência e atualizações (Ctrl+Shift+D)">Painel</button>
+        <button type="button" class="archive-painel" aria-label="Abrir as Configurações do Archive Code" aria-keyshortcuts="Control+Shift+D" title="Configurações do Archive Code: geral, agentes, tarefas, notas, atividade, aparência e atualizações (Ctrl+Shift+D)">Configurações</button>
         <button type="button" class="archive-config" aria-label="Configurações do Archive Code" title="Configurações: troca de IP, comando próprio, aparência, fundo e configurações do app">${SETTINGS_ICON}</button>`;
       composer.prepend(bar);
       observeToolbar(bar);
@@ -2203,7 +2178,7 @@
     updateDictationPreview();
   });
 
-  // Atalho do painel: Ctrl+Shift+D abre/fecha; Esc fecha.
+  // Atalho das Configurações: Ctrl+Shift+D abre/fecha; Esc fecha.
   window.addEventListener('keydown', event => {
     if (event.ctrlKey && event.shiftKey && !event.altKey && (event.key === 'D' || event.key === 'd')) {
       event.preventDefault();

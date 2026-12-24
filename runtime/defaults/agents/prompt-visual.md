@@ -1,6 +1,6 @@
 ---
 description: Etapa 5 do vídeo — prompts de imagem e vídeo por plano, com consistência de personagem, lente, luz e lista negativa.
-mode: all
+mode: subagent
 ---
 # Agente Prompt Visual
 

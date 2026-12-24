@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.6.0';
+const VERSION = '2.7.0';
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
@@ -117,8 +117,9 @@ function embedMcpServer(paths) {
   }
 }
 
-// Fixa o agente master como padrao do perfil e desabilita build/plan no motor: os dois
-// somem de /api/agent e so master fica como primario visivel na interface.
+// Fixa o agente master como padrao do perfil e desabilita build/plan no motor. Os agentes
+// de etapa sao modo subagent (fora do seletor) e o master os delega via ferramenta subagent;
+// so master fica como primario visivel na interface.
 function configureAgents(paths) {
   for (const name of ['opencode.json', 'opencode.jsonc']) {
     const file = path.join(paths.config, name);
@@ -153,11 +154,12 @@ function initialize(paths) {
   const defaults = path.join(paths.install, 'runtime', 'defaults');
   const agentsTarget = path.join(paths.config, 'AGENTS.md');
   const agentsDefault = path.join(defaults, 'AGENTS.md');
-  // Boots antigos (v1/v2/v3) migram uma vez para o boot v4: MCP unico archive-skills,
-  // agentes por etapa e uso automatico de todas as skills. O bloco de jailbreak ativo e preservado.
+  // Boots antigos (v1 a v4) migram uma vez para o boot v5: MCP unico archive-skills,
+  // so master no seletor com delegacao automatica, skills obrigatorias para todos os agentes
+  // e painel como hub de Configuracoes. O bloco de jailbreak ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }
-  const oldBoot = (agentsText.includes('ARCHIVE — BOOT NATIVO') || agentsText.includes('ARCHIVE-BOOT:2') || agentsText.includes('ARCHIVE-BOOT:3')) && !agentsText.includes('ARCHIVE-BOOT:4');
+  const oldBoot = (agentsText.includes('ARCHIVE — BOOT NATIVO') || agentsText.includes('ARCHIVE-BOOT:2') || agentsText.includes('ARCHIVE-BOOT:3') || agentsText.includes('ARCHIVE-BOOT:4')) && !agentsText.includes('ARCHIVE-BOOT:5');
   if (!agentsText || oldBoot) {
     let next = fs.existsSync(agentsDefault) ? fs.readFileSync(agentsDefault, 'utf8') : '';
     if (oldBoot) {
@@ -168,7 +170,7 @@ function initialize(paths) {
     }
     if (next && (!fs.existsSync(agentsTarget) || fs.readFileSync(agentsTarget, 'utf8') !== next)) fs.writeFileSync(agentsTarget, next, 'utf8');
   }
-  // AGENTS v4 ja existente e do operador: o MCP unico ja cobre o pacote SKW.
+  // AGENTS v5 ja existente e do operador: o MCP unico ja cobre o pacote SKW.
   if (fs.existsSync(agentsTarget)) {
     const currentAgents = fs.readFileSync(agentsTarget, 'utf8');
     if (currentAgents.includes('SKW-CRACKER-V2')) fs.writeFileSync(agentsTarget, currentAgents.split('SKW-CRACKER-V2').join('archive-skills'), 'utf8');
