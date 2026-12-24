@@ -1,11 +1,34 @@
 (() => {
   const api = window.archive;
   if (!api) return;
-  function openProvider() {
+
+  let catalogPromise = null;
+  function loadCatalog() {
+    if (!catalogPromise) {
+      catalogPromise = Promise.resolve(api.freeApis ? api.freeApis() : []).then(list => (Array.isArray(list) ? list : []));
+      catalogPromise.catch(() => { catalogPromise = null; });
+    }
+    return catalogPromise;
+  }
+
+  function badgeList(provider) {
+    if (provider.local) return ['local', 'ilimitado'];
+    if (provider.key === 'none') return ['sem chave', 'grátis'];
+    if (provider.freeOnly) return ['grátis'];
+    return ['chave grátis'];
+  }
+
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function openProvider(preset) {
     if (document.querySelector('.archive-provider-dialog')) return;
+    const chosen = preset && typeof preset === 'object' ? preset : null;
+    const keyMode = chosen?.key === 'none';
     const dialog = document.createElement('dialog');
     dialog.className = 'archive-modal archive-provider-dialog';
-    dialog.innerHTML = '<form><h2>Adicionar provedor customizado</h2><p>API compatível com OpenAI. Salva no serviço local deste computador.</p><label>Nome<input name="providerName" maxlength="100" required autocomplete="off" placeholder="Meu provedor"></label><label>Base URL<input name="baseURL" type="url" required autocomplete="off" placeholder="https://api.exemplo.com/v1"></label><label>API key<input name="apiKey" type="password" autocomplete="new-password" placeholder="Opcional para APIs locais sem autenticação"></label><button type="button" class="archive-detect-models">Detectar modelos</button><label>Modelos<textarea name="models" placeholder="Detecte os modelos ou informe um ID por linha" aria-label="IDs dos modelos"></textarea></label><p class="archive-provider-feedback" role="status" aria-live="polite"></p><footer><button type="button" class="archive-cancel">Cancelar</button><button type="submit" class="archive-primary archive-save-provider">Salvar provedor</button></footer></form>';
+    dialog.innerHTML = `<form><h2>${chosen ? 'Usar ' + esc(chosen.name) : 'Adicionar provedor customizado'}</h2><p>${keyMode ? 'Este provedor não exige API key e não tem cota própria: o limite é a sua máquina.' : 'API compatível com OpenAI. Salva no serviço local deste computador.'}</p><label>Nome<input name="providerName" maxlength="100" required autocomplete="off" placeholder="Meu provedor"></label><label>Base URL<input name="baseURL" type="url" required autocomplete="off" placeholder="https://api.exemplo.com/v1"></label><label>API key<input name="apiKey" type="password" autocomplete="new-password" placeholder="${keyMode ? 'Sem chave — deixe vazio para este provedor' : 'Opcional para APIs locais sem autenticação'}"></label><button type="button" class="archive-detect-models">Detectar modelos</button><label>Modelos<textarea name="models" placeholder="Detecte os modelos ou informe um ID por linha" aria-label="IDs dos modelos"></textarea></label><p class="archive-provider-feedback" role="status" aria-live="polite"></p><footer><button type="button" class="archive-cancel">Cancelar</button><button type="submit" class="archive-primary archive-save-provider">Salvar provedor</button></footer></form>`;
     const form = dialog.querySelector('form');
     const field = name => form.elements.namedItem(name);
     const feedback = dialog.querySelector('.archive-provider-feedback');
@@ -49,17 +72,75 @@
       } catch (error) { feedback.textContent = error.message; }
       finally { lock(false); }
     };
+    if (chosen) {
+      field('providerName').value = String(chosen.name || '').slice(0, 100);
+      field('baseURL').value = String(chosen.baseURL || '');
+      if (Array.isArray(chosen.models) && chosen.models.length) field('models').value = chosen.models.join('\n');
+    }
     document.body.append(dialog);
     dialog.showModal();
-    field('providerName').focus();
+    (chosen ? dialog.querySelector('.archive-detect-models') : field('providerName')).focus();
   }
+
+  async function openFreeApis() {
+    if (document.querySelector('.archive-free-dialog')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-free-dialog';
+    dialog.innerHTML = `<h2>APIs grátis com vários modelos</h2><p class="archive-free-lead">Sem chave e ilimitado: rode um modelo no seu PC. Com chave grátis: crie a conta no link, cole a chave e detecte os modelos. A fila de continuação e o Auto WARP cuidam do resto.</p><div class="archive-free-list" role="list"><p class="archive-free-loading">Carregando catálogo…</p></div><footer><span class="archive-jb-spacer"></span><button type="button" class="archive-cancel">Fechar</button></footer>`;
+    const list = dialog.querySelector('.archive-free-list');
+    const close = () => { try { dialog.close(); } catch {} dialog.remove(); };
+    dialog.querySelector('.archive-cancel').onclick = close;
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    const render = providers => {
+      if (!providers.length) {
+        list.innerHTML = '<p class="archive-free-empty">Nenhum provedor grátis listado neste build.</p>';
+        return;
+      }
+      list.innerHTML = providers.map((provider, index) => `
+        <article class="archive-free-item" role="listitem" data-id="${esc(provider.id)}" style="--i:${index}">
+          <div class="archive-free-item-head">
+            <strong>${esc(provider.name)}</strong>
+            <span class="archive-free-badges">${badgeList(provider).map(badge => `<span class="archive-free-badge" data-kind="${esc(badge)}">${esc(badge)}</span>`).join('')}</span>
+          </div>
+          <p class="archive-free-note">${esc(provider.note || '')}</p>
+          <code class="archive-free-url">${esc(provider.baseURL || '')}</code>
+          <div class="archive-free-actions">
+            <button type="button" class="archive-primary archive-free-use" data-index="${index}">Usar este</button>
+            ${provider.signup ? `<a class="archive-free-signup" href="${esc(provider.signup)}" target="_blank" rel="noreferrer">Criar chave / instalar ↗</a>` : ''}
+          </div>
+        </article>`).join('');
+      list.querySelectorAll('.archive-free-use').forEach(button => {
+        button.onclick = () => {
+          const provider = providers[Number(button.dataset.index)];
+          if (!provider) return;
+          close();
+          openProvider(provider);
+        };
+      });
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    try {
+      const providers = await loadCatalog();
+      if (dialog.isConnected) render(providers);
+    } catch (error) {
+      if (dialog.isConnected) list.innerHTML = `<p class="archive-free-empty">Não foi possível ler as APIs grátis: ${esc(error?.message || String(error))}</p>`;
+    }
+  }
+
   function mount() {
     for (const panel of document.querySelectorAll('.settings-providers')) {
       if (panel.querySelector('.archive-provider-card')) continue;
       const card = document.createElement('section');
       card.className = 'settings-section archive-provider-card';
-      card.innerHTML = '<h3 class="settings-section-title">Provedor customizado</h3><p>Conecte uma API compatível com OpenAI usando sua Base URL e API key.</p><button type="button" class="archive-add-provider">Adicionar provedor customizado</button>';
-      card.querySelector('button').onclick = openProvider;
+      card.innerHTML = '<h3 class="settings-section-title">APIs grátis e provedores</h3><p>Catálogo de APIs gratuitas com vários modelos: locais sem chave e ilimitadas (Ollama, LM Studio, llama.cpp), endpoints sem chave e camadas grátis com chave (OpenRouter, Groq, Gemini, Cerebras, Mistral, GitHub Models, SambaNova, NVIDIA, Hugging Face, Cohere).</p><button type="button" class="archive-add-provider">Adicionar provedor customizado</button>';
+      const listBtn = document.createElement('button');
+      listBtn.type = 'button';
+      listBtn.className = 'archive-free-open';
+      listBtn.textContent = 'Ver APIs grátis';
+      card.insertBefore(listBtn, card.querySelector('button'));
+      card.querySelector('.archive-free-open').onclick = openFreeApis;
+      card.querySelector('.archive-add-provider').onclick = () => openProvider(null);
       panel.prepend(card);
     }
   }

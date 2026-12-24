@@ -1,9 +1,9 @@
 // Ditado por voz do Archive Code: recebe PCM 16-bit mono (renderer -> IPC),
 // corta silencio, normaliza pela energia da fala, grava um WAV temporario e transcreve
 // com whisper.cpp local (runtime/whisper). Nada sai para a internet.
-// Dois caminhos: parcial em streaming durante a fala (createDictationHub, janela deslizante
-// com modelo rapido) e transcricao final (transcribePcm) com o modelo escolhido nas configuracoes.
-// Qualidade do final: busca em feixe (5 candidatos), suppress de tokens nao-fala e prompt inicial.
+// Modelo unico para tudo: large-v3-turbo q5_0 — parciais em streaming durante a fala
+// (createDictationHub, janela deslizante, decodificacao rapida) e transcricao final
+// (transcribePcm, busca em feixe 5, suppress de tokens nao-fala e prompt inicial).
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -15,8 +15,9 @@ const MIN_SECONDS = 0.1;
 const MAX_SECONDS = 300;
 const MAX_BASE64 = 16 * 1024 * 1024;
 const DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin';
-// Preferencia de modelo quando o padrao nao esta presente: maior acuracia primeiro.
-const MODEL_PREFERENCE = [DEFAULT_MODEL, 'ggml-medium-q5_0.bin', 'ggml-small-q5_1.bin', 'ggml-base-q5_1.bin'];
+// Modelo unico do ditado (parciais e final). Nao existe selecao de modelo por configuracao.
+const SINGLE_MODEL = DEFAULT_MODEL;
+const MODEL_PREFERENCE = [SINGLE_MODEL];
 const BEAM_SIZE = 5;
 const BEST_OF = 5;
 const TARGET_RMS = 0.1;
@@ -26,17 +27,6 @@ const PROMPT_PT = 'Ditado em português do Brasil. Termos técnicos: Archive Cod
 const PROMPT_EN = 'Dictation in English. Technical terms: Archive Code, OpenCode, Cloudflare WARP, prompt, chat, GitHub, Linux, Windows, terminal, file, folder, build, test.';
 const MODEL_DIRS = ['models'];
 const HINT = 'Rode tools/whisper-setup.js com o node do runtime para baixar o binário e o modelo, ou copie ' + DEFAULT_MODEL + ' para a pasta models indicada.';
-
-// Modelo do ditado escolhido nas configuracoes -> cadeia de arquivos por preferencia.
-// 'large' usa small nos parciais (texto aparece durante a fala) e o large no texto final.
-const DEFAULT_DICTATION_MODEL = 'small';
-const DICTATION_MODELS = ['small', 'base', 'large'];
-const MODEL_CHAINS = {
-  small: ['ggml-small-q5_1.bin', 'ggml-small-q5_0.bin', 'ggml-small.bin', 'ggml-base-q5_1.bin'],
-  base: ['ggml-base-q5_1.bin', 'ggml-base-q5_0.bin', 'ggml-base.bin', 'ggml-small-q5_1.bin'],
-  large: [DEFAULT_MODEL, 'ggml-medium-q5_0.bin', 'ggml-large-v3-q5_0.bin', 'ggml-small-q5_1.bin']
-};
-const PARTIAL_SMALL_CHAIN = MODEL_CHAINS.small;
 
 // Streaming: um passe decodifica no maximo 26 s; acima disso o inicio da fala e consolidado
 // em blocos de 20 s (cortados no quadro mais silencioso por perto) e o parcial mostra
@@ -71,11 +61,9 @@ function binaryNames() {
     : ['whisper-cli', 'whisper-cli.exe'];
 }
 
-function dictationPlan(options = {}) {
-  const setting = DICTATION_MODELS.includes(options.dictationModel) ? options.dictationModel : DEFAULT_DICTATION_MODEL;
-  const finalChain = MODEL_CHAINS[setting];
-  const partialChain = setting === 'large' ? PARTIAL_SMALL_CHAIN : finalChain;
-  return { setting, finalChain, partialChain };
+// Mantido para compatibilidade de contrato: sempre o mesmo modelo unico, em ambos os caminhos.
+function dictationPlan() {
+  return { setting: 'turbo', finalChain: [SINGLE_MODEL], partialChain: [SINGLE_MODEL] };
 }
 
 function resolveSpeech(options = {}) {
@@ -165,8 +153,8 @@ function status(options = {}) {
     language: info.language,
     beamSize: BEAM_SIZE,
     bestOf: BEST_OF,
-    defaultModel: DEFAULT_MODEL,
-    dictationModels: DICTATION_MODELS,
+    defaultModel: SINGLE_MODEL,
+    singleModel: SINGLE_MODEL,
     dictation: {
       setting: plan.setting,
       model: finalInfo.model ? path.basename(finalInfo.model) : null,
@@ -468,10 +456,9 @@ async function transcribePcm(request = {}, options = {}) {
   if (seconds > MAX_SECONDS) return { ok: false, code: 'AUDIO_TOO_LONG', error: 'Gravação longa demais (máximo de 5 minutos).' };
   if (peakOf(pcm) < 0.002) return { ok: true, text: '', silent: true, ms: Date.now() - started, seconds, language, engine: 'whisper.cpp' };
 
-  const plan = dictationPlan({ dictationModel: request.dictationModel || options.dictationModel });
-  const info = resolveSpeech({ ...options, ...(request.model ? { model: request.model } : { candidates: plan.finalChain }) });
+  const info = resolveSpeech({ ...options, candidates: [SINGLE_MODEL] });
   if (!info.binaryExists) return { ok: false, code: 'NO_BINARY', error: 'Binário do whisper.cpp ausente em ' + info.binary + '. ' + HINT };
-  if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models') + ' (' + plan.finalChain[0] + '). ' + HINT };
+  if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do whisper.cpp ausente em ' + path.join(info.base, 'models') + ' (' + SINGLE_MODEL + '). ' + HINT };
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-speech-'));
   try {
@@ -496,7 +483,7 @@ async function transcribePcm(request = {}, options = {}) {
       seconds: trimmed.trimmedMs / 1000,
       engine: 'whisper.cpp',
       model: path.basename(info.model),
-      dictationModel: plan.setting,
+      dictationModel: 'turbo',
       local: true
     };
   } catch (error) {
@@ -619,10 +606,9 @@ function createDictationHub(defaults = {}) {
 
   function start(request = {}, emit = () => {}) {
     const language = String(request.language || 'pt').toLowerCase().replace(/[^a-z-]/g, '') || 'pt';
-    const plan = dictationPlan({ dictationModel: request.dictationModel || defaults.dictationModel });
-    const info = resolveSpeech({ paths: basePaths, candidates: plan.partialChain });
+    const info = resolveSpeech({ paths: basePaths, candidates: [SINGLE_MODEL] });
     if (!info.binaryExists) return { ok: false, code: 'NO_BINARY', error: 'Binário do whisper.cpp ausente em ' + info.binary + '. ' + HINT };
-    if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do ditado parcial ausente em ' + path.join(info.base, 'models') + '. ' + HINT };
+    if (!info.modelExists) return { ok: false, code: 'NO_MODEL', error: 'Modelo do ditado ausente em ' + path.join(info.base, 'models') + ' (' + SINGLE_MODEL + '). ' + HINT };
     while (sessions.size >= PARTIAL_MAX_SESSIONS) cancel(sessions.keys().next().value);
     const id = 'dict-' + (++sessionSeq) + '-' + Date.now().toString(36);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-dict-'));
@@ -638,7 +624,7 @@ function createDictationHub(defaults = {}) {
         sessions.delete(id);
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
       });
-    return { ok: true, id, language, model: session.modelName, partialModel: session.modelName, setting: plan.setting };
+    return { ok: true, id, language, model: session.modelName, partialModel: session.modelName, setting: 'turbo' };
   }
 
   function push(id, request = {}) {
@@ -678,13 +664,12 @@ function createDictationHub(defaults = {}) {
 module.exports = {
   TARGET_RATE,
   DEFAULT_MODEL,
+  SINGLE_MODEL,
   MODEL_PREFERENCE,
   BEAM_SIZE,
   BEST_OF,
   PROMPT_PT,
   PROMPT_EN,
-  DICTATION_MODELS,
-  DEFAULT_DICTATION_MODEL,
   PARTIAL_WINDOW_MS,
   PARTIAL_COMMIT_MS,
   dictationPlan,

@@ -3,9 +3,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const DEFAULT_OPACITY = 0.72;
-const DEFAULT_DICTATION_MODEL = 'small';
 const IP_METHODS = ['warp', 'custom'];
-const DICTATION_MODELS = ['small', 'large', 'base'];
+const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
 const MAX_COMMAND = 2000;
 
 module.exports = function createSettings(profile) {
@@ -40,8 +39,11 @@ module.exports = function createSettings(profile) {
       ipMethod: IP_METHODS.includes(saved.ipMethod) ? saved.ipMethod : 'warp',
       ipCommand: command(saved.ipCommand),
       ipRestore: command(saved.ipRestore),
-      // Modelo do ditado em streaming: small (padrao), large (preciso) ou base (rapido).
-      dictationModel: DICTATION_MODELS.includes(saved.dictationModel) ? saved.dictationModel : DEFAULT_DICTATION_MODEL
+      // Interface: dashboard OLED inicial, autocorreção ao digitar e plano de fundo.
+      dashboard: saved.dashboard !== false,
+      autocorrect: saved.autocorrect !== false,
+      background: BACKGROUNDS.includes(saved.background) ? saved.background : 'tropa',
+      backgroundCustom: typeof saved.backgroundCustom === 'string' ? saved.backgroundCustom.slice(0, 500) : ''
     };
   }
   function save(value) {
@@ -69,8 +71,10 @@ module.exports = function createSettings(profile) {
       ipMethod: value.ipMethod === undefined ? current.ipMethod : (IP_METHODS.includes(value.ipMethod) ? value.ipMethod : 'warp'),
       ipCommand: value.ipCommand === undefined ? current.ipCommand : command(value.ipCommand),
       ipRestore: value.ipRestore === undefined ? current.ipRestore : command(value.ipRestore),
-      dictationModel: value.dictationModel === undefined ? current.dictationModel
-        : (DICTATION_MODELS.includes(value.dictationModel) ? value.dictationModel : DEFAULT_DICTATION_MODEL)
+      dashboard: value.dashboard === undefined ? current.dashboard : value.dashboard !== false,
+      autocorrect: value.autocorrect === undefined ? current.autocorrect : value.autocorrect !== false,
+      background: value.background === undefined ? current.background : (BACKGROUNDS.includes(value.background) ? value.background : 'tropa'),
+      backgroundCustom: typeof value.backgroundCustom === 'string' ? value.backgroundCustom.trim().slice(0, 500) : current.backgroundCustom
     };
     fs.mkdirSync(profile, { recursive: true });
     fs.writeFileSync(preferences + '.tmp', JSON.stringify(next, null, 2));

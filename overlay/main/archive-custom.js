@@ -3,6 +3,7 @@ import { app, ipcMain, shell } from 'electron';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 const require=createRequire(import.meta.url);
 const root=globalThis.archivePaths.install;
 const network=require(path.join(root,'runtime','network.cjs'));
@@ -40,6 +41,98 @@ function writeAutoWarp(value) {
   fs.writeFileSync(autoWarpFile + '.tmp', JSON.stringify(next, null, 2));
   fs.renameSync(autoWarpFile + '.tmp', autoWarpFile);
   return next;
+}
+
+// Leitura e gravacao atomicas de um JSON pequeno no perfil do app.
+function readJsonFile(file, fallback) {
+  try {
+    const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return value && typeof value === 'object' ? value : fallback;
+  } catch { return fallback; }
+}
+function writeJsonFile(file, value) {
+  fs.mkdirSync(profile, { recursive: true });
+  fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2));
+  fs.renameSync(file + '.tmp', file);
+}
+
+// Fila de continuacao: prompt pronto enviado quando a IA termina a tarefa atual.
+const continueFile = path.join(profile, 'archive-continue.json');
+function readContinue() {
+  const saved = readJsonFile(continueFile, {});
+  return {
+    enabled: saved.enabled === true,
+    repeat: saved.repeat === true,
+    prompt: typeof saved.prompt === 'string' ? saved.prompt.slice(0, 8000) : '',
+    delayMs: Math.max(800, Math.min(60000, Number(saved.delayMs) || 1500))
+  };
+}
+function writeContinue(value) {
+  const next = {
+    enabled: value?.enabled === true,
+    repeat: value?.repeat === true,
+    prompt: typeof value?.prompt === 'string' ? value.prompt.slice(0, 8000) : '',
+    delayMs: Math.max(800, Math.min(60000, Number(value?.delayMs) || 1500))
+  };
+  writeJsonFile(continueFile, next);
+  return next;
+}
+
+// Notas rapidas do painel.
+const notesFile = path.join(profile, 'archive-notes.json');
+function readNotes() {
+  const raw = readJsonFile(notesFile, { notes: [] });
+  return readNotesFrom(Array.isArray(raw.notes) ? raw.notes : []);
+}
+function writeNotes(value) {
+  const list = Array.isArray(value?.notes) ? value.notes : [];
+  const notes = readNotesFrom(list);
+  writeJsonFile(notesFile, { notes });
+  return notes;
+}
+function readNotesFrom(list) {
+  return list.filter(n => n && typeof n.text === 'string' && n.text.trim()).slice(0, 200).map(n => ({
+    id: typeof n.id === 'string' && n.id ? n.id.slice(0, 64) : crypto.randomUUID(),
+    text: n.text.slice(0, 2000),
+    done: n.done === true,
+    created: Number(n.created) || Date.now()
+  }));
+}
+
+// Agentes por etapa declarados em runtime/defaults/agents/*.md (frontmatter description).
+const agentsDir = path.join(root, 'runtime', 'defaults', 'agents');
+function listAgents() {
+  try {
+    return fs.readdirSync(agentsDir).filter(name => name.endsWith('.md')).sort().map(name => {
+      const text = fs.readFileSync(path.join(agentsDir, name), 'utf8');
+      const desc = (text.match(/^description:\s*(.+)$/m) || [])[1] || '';
+      const mode = (text.match(/^mode:\s*(.+)$/m) || [])[1] || 'all';
+      return { id: name.slice(0, -3), name: name.slice(0, -3), description: desc.trim(), mode: mode.trim() };
+    });
+  } catch { return []; }
+}
+
+// Arquivos do projeto ativo (primeiro nivel, sem pastas ocultas nem node_modules).
+const SKIP_FILES = new Set(['node_modules', '.git', '.opencode', '.next', 'dist', 'build', '__pycache__', '.venv', 'venv']);
+function listProjectFiles(dir) {
+  try {
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const files = [];
+    for (const entry of entries) {
+      if (files.length >= 60) break;
+      if (entry.name.startsWith('.') || SKIP_FILES.has(entry.name)) continue;
+      let stat = null;
+      try { stat = fs.statSync(path.join(dir, entry.name)); } catch {}
+      if (!stat) continue;
+      files.push({
+        name: entry.name,
+        dir: entry.isDirectory(),
+        size: entry.isDirectory() ? 0 : stat.size,
+        modified: stat.mtimeMs
+      });
+    }
+    return files.sort((a, b) => b.modified - a.modified);
+  } catch { return []; }
 }
 
 // O estado real e gravado pelo motor CLI em XDG_STATE_HOME/opencode/<SERVICE_FILE>
@@ -276,7 +369,7 @@ const dictationHub = speech.createDictationHub({ paths });
 
 ipcMain.handle('archive:speech-status', async event => {
   check(event);
-  return speech.status({ paths, dictationModel: read().dictationModel });
+  return speech.status({ paths });
 });
 
 ipcMain.handle('archive:speech-transcribe', async (event, request) => {
@@ -286,7 +379,6 @@ ipcMain.handle('archive:speech-transcribe', async (event, request) => {
     pcm16Base64: typeof req.pcm16Base64 === 'string' ? req.pcm16Base64 : '',
     sampleRate: Number(req.sampleRate) || 16000,
     language: typeof req.language === 'string' && req.language ? req.language : 'pt',
-    dictationModel: typeof req.dictationModel === 'string' && req.dictationModel ? req.dictationModel : read().dictationModel,
     timeoutMs: Number(req.timeoutMs) || 180000
   }, { paths });
 });
@@ -296,8 +388,7 @@ ipcMain.handle('archive:dictation-start', async (event, request) => {
   const req = request && typeof request === 'object' ? request : {};
   const sender = event.sender;
   return dictationHub.start({
-    language: typeof req.language === 'string' && req.language ? req.language : 'pt',
-    dictationModel: typeof req.dictationModel === 'string' && req.dictationModel ? req.dictationModel : read().dictationModel
+    language: typeof req.language === 'string' && req.language ? req.language : 'pt'
   }, payload => {
     if (!sender.isDestroyed()) sender.send('archive:dictation-partial', payload);
   });
@@ -329,6 +420,60 @@ ipcMain.handle('archive:save-provider', async (event, value) => {
   const saved = providers.saveProvider(paths.config, value);
   try { await api('/api/location/reload','POST'); return {...saved, reloadPending:false}; }
   catch { return {...saved, reloadPending:true}; }
+});
+
+// Catalogo de APIs gratuitas (inclui provedores locais sem cota e sem chave).
+ipcMain.handle('archive:free-apis', async event => {
+  check(event);
+  return providers.freeProviders();
+});
+
+// Fila de continuacao: prompt que o renderer envia sozinho ao terminar a tarefa atual.
+ipcMain.handle('archive:continue-get', async event => {
+  check(event);
+  return readContinue();
+});
+
+ipcMain.handle('archive:continue-set', async (event, value) => {
+  check(event);
+  return writeContinue(value);
+});
+
+// Notas do painel.
+ipcMain.handle('archive:notes-get', async event => {
+  check(event);
+  return readNotes();
+});
+
+ipcMain.handle('archive:notes-set', async (event, value) => {
+  check(event);
+  return writeNotes(value);
+});
+
+// Dados do painel (dashboard): projeto, agentes por etapa, arquivos, notas, fila e sessoes.
+ipcMain.handle('archive:dashboard', async event => {
+  check(event);
+  const dir = currentProject();
+  let sessions = [];
+  try {
+    const result = await api('/api/session');
+    const list = Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [];
+    sessions = list.slice(0, 12).map(item => ({
+      id: String(item?.id || ''),
+      title: String(item?.title || 'Sem título').slice(0, 120),
+      updated: Number(item?.time?.updated || item?.time?.created || 0)
+    })).filter(item => item.id);
+  } catch {}
+  return {
+    projectDir: dir,
+    version: paths.VERSION,
+    mcp: paths.MCP_NAME,
+    agents: listAgents(),
+    files: listProjectFiles(dir),
+    notes: readNotes(),
+    continuation: readContinue(),
+    sessions
+  };
 });
 
 ipcMain.handle('archive:improve', async (event, text) => {

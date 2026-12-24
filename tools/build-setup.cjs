@@ -42,8 +42,8 @@ function mb(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
 // ---------- 1. Validacao da origem ----------
 if (!fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe'))) fail('instalacao invalida (electron/ArchiveCode.exe ausente): ' + install);
 if (!fs.existsSync(path.join(install, 'runtime', 'node.exe'))) fail('instalacao invalida (runtime/node.exe ausente): ' + install);
-const modelFile = path.join(install, 'runtime', 'whisper', 'models', 'ggml-small-q5_1.bin');
-if (!fs.existsSync(modelFile)) log('AVISO: modelo do whisper ausente em ' + modelFile + '; o payload sai sem ditado offline');
+const modelFile = path.join(install, 'runtime', 'whisper', 'models', 'ggml-large-v3-turbo-q5_0.bin');
+if (!fs.existsSync(modelFile)) log('AVISO: modelo unico do whisper ausente em ' + modelFile + '; o payload sai sem ditado offline');
 const readmeText = fs.readFileSync(readme, 'utf8');
 const csc = ['Framework64', 'Framework'].map(f => path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', f, 'v4.0.30319', 'csc.exe')).find(f => fs.existsSync(f));
 if (!csc) fail('csc.exe do .NET Framework 4.x nao encontrado');

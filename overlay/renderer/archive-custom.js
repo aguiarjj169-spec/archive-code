@@ -3,6 +3,8 @@
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
   let settings, original, toastTimer, toastOutTimer, rotating = false;
+  const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
+  const BACKGROUND_LABELS = { tropa: 'Tropa', aurora: 'Aurora', nebula: 'Nébula', grid: 'Grade', mono: 'Preto puro', custom: 'Personalizado' };
 
   function toast(message, duration = 7000) {
     clearTimeout(toastTimer);
@@ -25,6 +27,12 @@
     root.style.setProperty('--archive-wallpaper-blur', (Number(value.blur) || 0) + 'px');
     root.dataset.archiveCompact = String(!!value.compact);
     root.dataset.archiveWallpaper = value.wallpaper === false ? 'off' : 'on';
+    root.dataset.archiveBackground = BACKGROUNDS.includes(value.background) ? value.background : 'tropa';
+    root.dataset.archiveAutocorrect = value.autocorrect === false ? 'off' : 'on';
+    root.dataset.archiveDashboardDefault = value.dashboard === false ? 'off' : 'on';
+    if (value.background === 'custom' && value.backgroundCustom) root.style.setProperty('--archive-bg-custom', `url("${String(value.backgroundCustom).replace(/["\\]/g, '\\$&')}")`);
+    else root.style.removeProperty('--archive-bg-custom');
+    if (dashboardEl && dashView === 'appearance') renderDashboard();
     const active = value.activeJailbreak || '';
     document.querySelectorAll('.archive-jailbreak-lib').forEach(b => {
       b.dataset.active = active ? 'true' : 'false';
@@ -332,7 +340,7 @@
     dialog.className = 'archive-modal archive-config-modal';
     dialog.innerHTML = `
       <h2>Archive Code · Configurações</h2>
-      <p>Troca de IP, modelo do ditado e atalho para as configurações do aplicativo. Tudo fica salvo no perfil do Archive Code.</p>
+      <p>Troca de IP, aparência do painel e ditado por voz. Tudo fica salvo no perfil do Archive Code.</p>
       <section class="archive-config-section">
         <h3>Troca de IP</h3>
         <div class="archive-config-choices" role="radiogroup" aria-label="Método de troca de IP">
@@ -353,15 +361,27 @@
         </div>
       </section>
       <section class="archive-config-section">
-        <h3>Ditado por voz</h3>
-        <label>Modelo do ditado
-          <select class="archive-config-model">
-            <option value="small">small — padrão, rápido e fiel</option>
-            <option value="large">large — final mais preciso (parciais com small)</option>
-            <option value="base">base — mais rápido, menos preciso</option>
+        <h3>Aparência e interface</h3>
+        <label class="archive-check-line"><input type="checkbox" class="archive-config-dashboard"> Abrir o painel ao iniciar (dashboard OLED)</label>
+        <label class="archive-check-line"><input type="checkbox" class="archive-config-autocorrect"> Autocorreção em português ao digitar espaço</label>
+        <label>Plano de fundo
+          <select class="archive-config-bg">
+            <option value="tropa">Tropa — imagem padrão</option>
+            <option value="aurora">Aurora — preto com brilho verde-água</option>
+            <option value="nebula">Nébula — preto com nuvem fria</option>
+            <option value="grid">Grade — preto técnico</option>
+            <option value="mono">Preto puro — OLED total</option>
+            <option value="custom">Personalizado — sua imagem por URL</option>
           </select>
         </label>
+        <label class="archive-config-bg-custom" hidden>URL da imagem de fundo
+          <input type="text" class="archive-config-bg-url" spellcheck="false" placeholder="https://… ou file:///C:/…">
+        </label>
+      </section>
+      <section class="archive-config-section">
+        <h3>Ditado por voz</h3>
         <p class="archive-config-speech">Verificando o motor do ditado…</p>
+        <p class="archive-hint">Um único modelo para parciais e final: <code>ggml-large-v3-turbo-q5_0.bin</code>. Não há escolha de modelo: o ditado usa sempre o turbo.</p>
       </section>
       <footer>
         <button type="button" class="archive-config-native" title="Abre as configurações completas do aplicativo (também em Ctrl+,)">Abrir Configurações do app</button>
@@ -376,8 +396,12 @@
     const restoreInput = dialog.querySelector('.archive-config-restore');
     const rotateBtn = dialog.querySelector('.archive-config-rotate');
     const statusEl = dialog.querySelector('.archive-config-status');
-    const modelSelect = dialog.querySelector('.archive-config-model');
     const speechEl = dialog.querySelector('.archive-config-speech');
+    const dashCheck = dialog.querySelector('.archive-config-dashboard');
+    const autocorrectCheck = dialog.querySelector('.archive-config-autocorrect');
+    const bgSelect = dialog.querySelector('.archive-config-bg');
+    const bgCustomLabel = dialog.querySelector('.archive-config-bg-custom');
+    const bgUrlInput = dialog.querySelector('.archive-config-bg-url');
     const btnNative = dialog.querySelector('.archive-config-native');
     const btnClose = dialog.querySelector('.archive-cancel');
     const btnSave = dialog.querySelector('.archive-config-save');
@@ -387,12 +411,18 @@
       const method = radios.find(r => r.checked)?.value || 'warp';
       customBox.hidden = method !== 'custom';
     }
+    function syncBackground() {
+      bgCustomLabel.hidden = bgSelect.value !== 'custom';
+    }
     function values() {
       return {
         ipMethod: radios.find(r => r.checked)?.value === 'custom' ? 'custom' : 'warp',
         ipCommand: commandInput.value.trim(),
         ipRestore: restoreInput.value.trim(),
-        dictationModel: modelSelect.value
+        dashboard: dashCheck.checked,
+        autocorrect: autocorrectCheck.checked,
+        background: BACKGROUNDS.includes(bgSelect.value) ? bgSelect.value : 'tropa',
+        backgroundCustom: bgUrlInput.value.trim().slice(0, 500)
       };
     }
     function setBusy(value) {
@@ -404,8 +434,12 @@
       radios.forEach(r => { r.checked = r.value === method; });
       commandInput.value = settings?.ipCommand || '';
       restoreInput.value = settings?.ipRestore || '';
-      modelSelect.value = ['small', 'large', 'base'].includes(settings?.dictationModel) ? settings.dictationModel : 'small';
+      dashCheck.checked = settings?.dashboard !== false;
+      autocorrectCheck.checked = settings?.autocorrect !== false;
+      bgSelect.value = BACKGROUNDS.includes(settings?.background) ? settings.background : 'tropa';
+      bgUrlInput.value = settings?.backgroundCustom || '';
       syncCustom();
+      syncBackground();
     }
     async function loadSpeech() {
       try {
@@ -413,7 +447,7 @@
         const d = info?.dictation || {};
         speechEl.textContent = d.available === false
           ? 'Ditado indisponível: ' + (info?.binaryExists === false ? 'whisper-cli ausente' : 'modelo do Whisper ausente') + '. Rode tools/whisper-setup.js.'
-          : 'Pronto. Final: ' + (d.model || '—') + ' · parciais: ' + (d.partialModel || '—') + ' (modelo salvo: ' + (d.setting || 'small') + ').';
+          : 'Pronto. Modelo único: ' + (d.singleModel || info?.singleModel || d.model || 'ggml-large-v3-turbo-q5_0.bin') + ' (parciais e final).';
       } catch (error) { speechEl.textContent = 'Não foi possível ler o ditado: ' + (error?.message || String(error)); }
     }
     async function saveValues(showToast) {
@@ -424,6 +458,7 @@
     }
 
     radios.forEach(r => { r.onchange = syncCustom; });
+    bgSelect.onchange = syncBackground;
     btnClose.onclick = () => closeModal(dialog);
     btnNative.onclick = async () => {
       if (busy) return;
@@ -1123,7 +1158,7 @@
       setDictationState('idle');
       const detail = micStatus?.binaryExists === false
         ? 'binário whisper-cli ausente'
-        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime/whisper/models') + (dict.setting ? ' (modelo ' + dict.setting + ')' : '');
+        : 'modelo do Whisper ausente em ' + ((micStatus?.modelDirs || [])[0] || 'runtime/whisper/models') + ' (' + (dict.singleModel || micStatus?.singleModel || 'ggml-large-v3-turbo-q5_0.bin') + ')';
       return toast('Ditado indisponível: ' + detail + '. Rode tools/whisper-setup.js para instalar.', 14000);
     }
     try {
@@ -1150,11 +1185,11 @@
       // compositor enquanto o modelo rapido decodifica. Sem sessao, o ditado transcreve so no final.
       if (api.dictationStart) {
         try {
-          const started = await api.dictationStart({ language: 'pt', dictationModel: settings?.dictationModel });
+          const started = await api.dictationStart({ language: 'pt' });
           if (started?.ok && started.id) {
             dictation.hubId = started.id;
             dictation.hubModel = started.model || '';
-            dictationLog('parciais ativos | modelo parcial:', started.partialModel || started.model, '| ajuste:', started.setting);
+            dictationLog('parciais ativos | modelo único:', started.model || started.partialModel);
           } else dictationLog('parciais indisponiveis:', started?.code || '', started?.error || '');
         } catch (error) { dictationLog('parciais falharam ao iniciar:', error?.message || String(error)); }
       }
@@ -1244,7 +1279,7 @@
       const pcm16Base64 = encodePcm16Base64(audio.pcm);
       dictationLog('gravação parada | segundos:', seconds.toFixed(2), '| taxa enviada:', audio.sampleRate, '| resample:', audio.resampled, '| PCM bytes:', audio.pcm.byteLength);
       toast('Confirmando o texto final do ditado…', 8000);
-      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: audio.sampleRate, language: 'pt', dictationModel: settings?.dictationModel || undefined });
+      const result = await api.speechTranscribe({ pcm16Base64, sampleRate: audio.sampleRate, language: 'pt' });
       dictationLog('transcrição:', JSON.stringify({ ok: result?.ok, ms: result?.ms, silent: result?.silent, code: result?.code, model: result?.model, text: result?.text ? String(result.text).slice(0, 120) : '' }));
       const partial = dictation.partialText.trim();
       if (!result?.ok) {
@@ -1349,6 +1384,696 @@
     applyDictationButtons();
   }
 
+  // ---------------------------------------------------------------- Autocorreção pt-BR
+  // Ao digitar espaço no compositor, a palavra anterior é conferida no dicionário e trocada
+  // pela forma correta (mantendo maiúscula/minúscula). Só corrige palavras sem acento ou com
+  // erro comum; palavras ambíguas ("esta", "so") ficam de fora para não trocar o que o operador quis.
+  const AUTOCORRECT = Object.fromEntries(`
+    nao=não entao=então tambem=também voce=você voces=vocês sera=será serao=serão sao=são estao=estão
+    ja=já ate=até apos=após porem=porém atraves=através alias=aliás alem=além
+    funcao=função funcoes=funções codigo=código codigos=códigos configuracao=configuração configuracoes=configurações
+    opcao=opção opcoes=opções versao=versão versoes=versões acao=ação acoes=ações atencao=atenção
+    informacao=informação informacoes=informações descricao=descrição descricoes=descrições
+    implementacao=implementação implementacoes=implementações aplicacao=aplicação aplicacoes=aplicações
+    criacao=criação alteracao=alteração alteracoes=alterações correcao=correção correcoes=correções
+    execucao=execução solucao=solução solucoes=soluções integracao=integração verificacao=verificação
+    documentacao=documentação atualizacao=atualização atualizacoes=atualizações instalacao=instalação
+    seguranca=segurança memoria=memória memorias=memórias historico=histórico usuario=usuário usuarios=usuários
+    diretorio=diretório diretorios=diretórios permissao=permissão permissoes=permissões conexao=conexão conexoes=conexões
+    regiao=região padrao=padrão padroes=padrões botao=botão botoes=botões icone=ícone icones=ícones
+    endereco=endereço enderecos=endereços possivel=possível impossivel=impossível disponivel=disponível responsavel=responsável
+    necessario=necessário necessaria=necessária obrigatorio=obrigatório obrigatoria=obrigatória rapido=rápido rapida=rápida
+    facil=fácil dificil=difícil util=útil uteis=úteis unico=único unica=única multiplo=múltiplo multiplos=múltiplos
+    portugues=português ingles=inglês frances=francês automatico=automático automatica=automática basico=básico basica=básica
+    publico=público publica=pública tecnico=técnico tecnica=técnica tecnicos=técnicos tecnicas=técnicas
+    pratico=prático pratica=prática logica=lógica logico=lógico metodo=método metodos=métodos numero=número numeros=números
+    titulo=título titulos=títulos pagina=página paginas=páginas video=vídeo videos=vídeos
+    audio=áudio audios=áudios musica=música musicas=músicas transcricao=transcrição gravacao=gravação gravacoes=gravações
+    modulo=módulo modulos=módulos variavel=variável variaveis=variáveis parametro=parâmetro parametros=parâmetros
+    notificacao=notificação notificacoes=notificações circulo=círculo angulo=ângulo espaco=espaço espacos=espaços
+    conteudo=conteúdo conteudos=conteúdos sincronizacao=sincronização finalizacao=finalização inicializacao=inicialização
+    otimizacao=otimização organizacao=organização visualizacao=visualização navegacao=navegação comunicacao=comunicação
+    autenticacao=autenticação autorizacao=autorização compilacao=compilação instrucao=instrução instrucoes=instruções
+    secao=seção secoes=seções situacao=situação questao=questão questoes=questões condicao=condição condicoes=condições
+    ligacao=ligação observacao=observação observacoes=observações excecao=exceção excecoes=exceções direcao=direção
+    projecao=projeção selecao=seleção rotacao=rotação manutencao=manutenção manutencoes=manutenções
+    progama=programa progrmama=programa arqivo=arquivo arquvio=arquivo intao=então perguta=pergunta
+    tbm=também vcs=vocês vc=você pq=porque oq=o que qdo=quando qnd=quando blz=beleza q=que
+  `.trim().split(/\s+/).map(pair => pair.split('=')).filter(pair => pair.length === 2 && pair[0] !== pair[1]));
+
+  function editorTextNodes(editor) {
+    const nodes = [];
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) nodes.push(node);
+    return nodes;
+  }
+
+  function rangeAtOffsets(editor, start, end) {
+    const range = document.createRange();
+    let pos = 0;
+    let started = false;
+    for (const node of editorTextNodes(editor)) {
+      const len = node.nodeValue.length;
+      if (!started && start <= pos + len) { range.setStart(node, Math.max(0, start - pos)); started = true; }
+      if (started && end <= pos + len) { range.setEnd(node, Math.max(0, end - pos)); return range; }
+      pos += len;
+    }
+    return null;
+  }
+
+  function caseWord(typed, fix) {
+    if (typed === typed.toUpperCase() && typed !== typed.toLowerCase()) return fix.toUpperCase();
+    if (typed[0] === typed[0].toUpperCase()) return fix[0].toUpperCase() + fix.slice(1);
+    return fix;
+  }
+
+  function autocorrectAtCaret(editor) {
+    if (document.documentElement.dataset.archiveAutocorrect === 'off') return false;
+    if (editor.querySelector('[data-mention]')) return false;
+    const selection = window.getSelection();
+    if (!selection || !selection.rangeCount) return false;
+    const caret = selection.getRangeAt(0);
+    if (!caret.collapsed || !editor.contains(caret.startContainer)) return false;
+    const beforeRange = document.createRange();
+    beforeRange.selectNodeContents(editor);
+    beforeRange.setEnd(caret.startContainer, caret.startOffset);
+    const raw = beforeRange.toString();
+    const match = raw.match(/(?:^|[\s(]|\u200b)([A-Za-zÀ-ÿ]{1,}) $/);
+    if (!match) return false;
+    const typed = match[1];
+    const fix = AUTOCORRECT[typed.toLowerCase()];
+    if (!fix) return false;
+    const start = raw.length - 1 - typed.length;
+    const range = rangeAtOffsets(editor, start, raw.length);
+    if (!range) return false;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const replacement = caseWord(typed, fix) + ' ';
+    let applied = false;
+    try { applied = document.execCommand('insertText', false, replacement); } catch { applied = false; }
+    if (!applied) return false;
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: replacement }));
+    return true;
+  }
+
+  document.addEventListener('input', event => {
+    if (event.inputType !== 'insertText' || event.data !== ' ') return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const editor = target.closest('[data-component="composer-editor"][contenteditable="true"]');
+    if (!editor) return;
+    try { autocorrectAtCaret(editor); }
+    catch (error) { console.warn('[Archive][Autocorreção]', error?.message || String(error)); }
+  }, true);
+
+  // ---------------------------------------------------------------- Fila de continuação
+  // Prompt pronto que o app envia sozinho quando a IA termina o turno atual. Dispara apenas
+  // quando não há geração em andamento (sem botão Parar), o compositor está vazio e a última
+  // linha da timeline mudou desde o último envio. Com Auto WARP ligado e limite grátis na
+  // tela, o Auto WARP tem prioridade e a fila espera.
+  const CONTINUE_KEY = 'archive.continueDraft';
+  let continuation = { enabled: false, repeat: false, prompt: '', delayMs: 1500 };
+  let continuationBusy = false;
+  let continuationLastKey = '';
+  let continuationIdleSince = 0;
+  const continueLog = (...args) => console.info('[Archive][Continuação]', ...args);
+
+  function composerRunning() {
+    return [...document.querySelectorAll('form[data-component="composer"] button[aria-label]')].some(button => {
+      const label = (button.getAttribute('aria-label') || '').trim();
+      return /^(Parar|Stop|Parar de gerar|Stop generating|Cancelar|Cancel)$/i.test(label) && !button.disabled && button.offsetParent !== null;
+    });
+  }
+
+  async function loadContinuation() {
+    try {
+      const saved = await api.continueGet();
+      continuation = { ...continuation, ...(saved || {}) };
+      if (dashboardEl && dashView === 'tasks') renderDashboard();
+    } catch (error) { continueLog('falha ao ler fila:', error?.message || String(error)); }
+  }
+
+  async function saveContinuation(next) {
+    continuation = { ...continuation, ...next };
+    continuation = await api.continueSet(continuation);
+    try { localStorage.setItem(CONTINUE_KEY, continuation.prompt || ''); } catch {}
+    return continuation;
+  }
+
+  async function checkContinuation() {
+    if (!continuation.enabled || !continuation.prompt.trim() || continuationBusy) { continuationIdleSince = 0; return; }
+    if (autoWarpBusy || dictationActive()) return;
+    const editor = composerEditor();
+    if (!editor) return;
+    const rows = timelineRows();
+    const last = rows[rows.length - 1];
+    if (!last) return;
+    const lastText = String(last.innerText || '').replace(/\s+/g, ' ').trim();
+    if (last.getAttribute('data-timeline-row') === 'Error' && AUTO_WARP_LIMIT.test(lastText)) { continuationIdleSince = 0; return; }
+    if (composerRunning()) { continuationIdleSince = 0; return; }
+    if ((editor.innerText || '').replace(/\u200b/g, '').trim()) { continuationIdleSince = 0; return; }
+    const key = last.getAttribute('data-message-id') || (rows.length + ':' + lastText.slice(0, 100));
+    if (key === continuationLastKey) { continuationIdleSince = 0; return; }
+    if (!continuationIdleSince) { continuationIdleSince = Date.now(); return; }
+    if (Date.now() - continuationIdleSince < Math.max(1000, Number(continuation.delayMs) || 1500)) return;
+    continuationBusy = true;
+    try {
+      replace(editor, continuation.prompt);
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(220);
+      const send = await waitFor(() => {
+        const button = sendButton();
+        return button && !button.disabled ? button : null;
+      }, 4000, 100);
+      if (!send) { continueLog('botão Enviar não habilitou; nova tentativa no próximo ciclo'); continuationIdleSince = 0; return; }
+      send.click();
+      continuationLastKey = key;
+      continuationIdleSince = 0;
+      logActivity('Fila de continuação: prompt enviado.');
+      toast(continuation.repeat ? 'Fila de continuação: prompt enviado (modo repetir).' : 'Fila de continuação: prompt enviado.', 7000);
+      if (!continuation.repeat) {
+        try { await saveContinuation({ enabled: false }); } catch {}
+        if (dashboardEl) renderDashboard();
+      }
+    } catch (error) {
+      continueLog('falha ao enviar continuação:', error?.message || String(error));
+      continuationIdleSince = 0;
+    } finally {
+      continuationBusy = false;
+    }
+  }
+
+  // ---------------------------------------------------------------- Painel (dashboard OLED)
+  const DASH_VIEWS = [
+    ['overview', 'Visão geral', '◈'],
+    ['agents', 'Agentes', '⬡'],
+    ['tasks', 'Tarefas', '✓'],
+    ['notes', 'Notas', '✎'],
+    ['files', 'Arquivos', '▤'],
+    ['activity', 'Atividade', '◷'],
+    ['appearance', 'Aparência', '◐'],
+    ['updates', 'Atualizações', '↻']
+  ];
+  const VIDEO_PIPELINE = ['roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador'];
+  const GENERAL_AGENTS = ['programador', 'designer-ui', 'redator', 'revisor', 'analisador', 'seguranca-re'];
+  let dashboardEl = null;
+  let dashData = null;
+  let dashView = 'overview';
+  let dashLoading = false;
+  let updateState = null;
+  let updateNotified = '';
+  const activityFeed = [];
+  let autoWarpState = false;
+
+  function logActivity(text) {
+    activityFeed.unshift({ text, at: Date.now() });
+    if (activityFeed.length > 40) activityFeed.pop();
+    if (dashboardEl && dashView === 'activity') renderDashboard();
+  }
+
+  function escHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function formatBytes(n) {
+    const value = Number(n) || 0;
+    if (value < 1024) return value + ' B';
+    if (value < 1048576) return (value / 1024).toFixed(1) + ' KB';
+    if (value < 1073741824) return (value / 1048576).toFixed(1) + ' MB';
+    return (value / 1073741824).toFixed(2) + ' GB';
+  }
+  function initialsOf(name) {
+    return String(name || '?').split(/[-_\s]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
+  }
+  function updateLabel(state) {
+    if (!state) return 'Verificando…';
+    if (state.phase === 'available') return 'Versão ' + state.latestVersion + ' disponível';
+    if (state.phase === 'downloading') return 'Baixando ' + (state.progress || 0) + '%';
+    if (state.phase === 'verifying') return 'Conferindo integridade…';
+    if (state.phase === 'installing') return 'Instalando…';
+    if (state.phase === 'up-to-date') return 'Você está na versão mais recente';
+    if (state.phase === 'checking') return 'Verificando atualizações…';
+    if (state.phase === 'error') return state.error || 'Falha ao verificar';
+    return state.message || 'Atualizações';
+  }
+
+  function ensureDashboard() {
+    if (dashboardEl && dashboardEl.isConnected) return dashboardEl;
+    const el = document.createElement('div');
+    el.id = 'archive-dashboard';
+    el.className = 'archive-dash';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Painel do Archive Code');
+    el.innerHTML = `
+      <aside class="archive-dash-side">
+        <div class="archive-dash-brand"><span class="archive-dash-logo" aria-hidden="true">A</span><div><strong>ARCHIVE CODE</strong><small>Make things simple</small></div></div>
+        <nav class="archive-dash-nav" aria-label="Seções do painel">
+          ${DASH_VIEWS.map(([id, label, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${label}</span></button>`).join('')}
+        </nav>
+        <div class="archive-dash-sidefoot">
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.6.0')}</span>
+          <button type="button" class="archive-dash-back">Voltar ao chat</button>
+        </div>
+      </aside>
+      <main class="archive-dash-main">
+        <header class="archive-dash-top">
+          <div><p class="archive-dash-eyebrow">Painel · Archive Code</p><h2 class="archive-dash-title">Visão geral</h2><p class="archive-dash-sub"></p></div>
+          <div class="archive-dash-top-actions">
+            <button type="button" class="archive-dash-refresh">Atualizar</button>
+            <button type="button" class="archive-dash-close" aria-label="Fechar painel">✕</button>
+          </div>
+        </header>
+        <div class="archive-dash-content" tabindex="-1"></div>
+      </main>`;
+    el.querySelector('.archive-dash-close').onclick = closeDashboard;
+    el.querySelector('.archive-dash-back').onclick = closeDashboard;
+    el.querySelector('.archive-dash-refresh').onclick = () => refreshDashboard(true);
+    el.querySelectorAll('.archive-dash-nav button').forEach(button => {
+      button.onclick = () => { dashView = button.dataset.view; renderDashboard(); };
+    });
+    document.body.append(el);
+    dashboardEl = el;
+    requestAnimationFrame(() => el.classList.add('open'));
+    return el;
+  }
+
+  function openDashboard(view) {
+    if (view && DASH_VIEWS.some(([id]) => id === view)) dashView = view;
+    ensureDashboard();
+    document.documentElement.dataset.archiveDashOpen = 'true';
+    renderDashboard();
+    refreshDashboard(false);
+  }
+
+  function closeDashboard() {
+    const el = dashboardEl;
+    if (!el) return;
+    el.classList.remove('open');
+    document.documentElement.dataset.archiveDashOpen = 'false';
+    setTimeout(() => { el.remove(); if (dashboardEl === el) dashboardEl = null; }, 230);
+  }
+
+  async function refreshDashboard(showToast) {
+    if (dashLoading) return;
+    dashLoading = true;
+    try {
+      const [data, upd, autoWarp, cont] = await Promise.all([
+        api.dashboard ? api.dashboard() : Promise.resolve(null),
+        api.updateStatus ? api.updateStatus() : Promise.resolve(updateState),
+        api.autoWarpGet ? api.autoWarpGet() : Promise.resolve(null),
+        api.continueGet ? api.continueGet() : Promise.resolve(null)
+      ]);
+      if (data) dashData = data;
+      if (upd) updateState = upd;
+      if (autoWarp) autoWarpState = autoWarp.enabled === true;
+      if (cont) continuation = { ...continuation, ...cont };
+      if (showToast) toast('Painel atualizado.', 3000);
+      renderDashboard();
+    } catch (error) {
+      if (showToast) toast('Painel: ' + (error?.message || String(error)), 9000);
+    } finally { dashLoading = false; }
+  }
+
+  function orderedAgents(agents) {
+    const list = [...(agents || [])];
+    const rank = name => {
+      const index = VIDEO_PIPELINE.indexOf(name);
+      if (index >= 0) return { group: 0, order: index, stage: 'Etapa ' + (index + 1) };
+      const general = GENERAL_AGENTS.indexOf(name);
+      if (general >= 0) return { group: 1, order: general, stage: 'Geral' };
+      if (name === 'master') return { group: 2, order: 0, stage: 'Orquestrador' };
+      return { group: 3, order: 99, stage: 'Agente' };
+    };
+    return list.map(agent => ({ ...agent, ...rank(agent.id || agent.name) })).sort((a, b) => a.group - b.group || a.order - b.order || a.name.localeCompare(b.name));
+  }
+
+  function overviewTemplate() {
+    const d = dashData || {};
+    const agents = orderedAgents(d.agents);
+    const files = d.files || [];
+    const notes = d.notes || [];
+    const sessions = d.sessions || [];
+    const steps = [
+      { label: 'Prompt de continuação definido', done: !!continuation.prompt.trim() },
+      { label: 'Fila de continuação ativa', done: !!continuation.enabled },
+      { label: 'Auto WARP ligado', done: !!autoWarpState },
+      { label: 'Versão em dia', done: !!updateState && ['up-to-date', 'checking', 'idle'].includes(updateState.phase) }
+    ];
+    const pct = Math.round(steps.filter(step => step.done).length / steps.length * 100);
+    return `
+      <div class="archive-dash-grid">
+        <article class="archive-dash-card archive-dash-card-progress" style="--pct:${pct}">
+          <div class="archive-dash-card-head"><h3>Progresso</h3><span class="archive-dash-pct">${pct}%</span></div>
+          <div class="archive-dash-bar"><span></span></div>
+          <ul class="archive-dash-steps">${steps.map(step => `<li data-done="${step.done}"><span class="archive-dash-tick" aria-hidden="true">${step.done ? '✓' : '·'}</span>${escHtml(step.label)}</li>`).join('')}</ul>
+        </article>
+        <article class="archive-dash-card archive-dash-card-agents">
+          <div class="archive-dash-card-head"><h3>Agentes por etapa</h3><span class="archive-dash-chip">${agents.length}</span></div>
+          <div class="archive-dash-avatars">${agents.slice(0, 12).map((agent, i) => `<span class="archive-dash-avatar" style="--i:${i}" title="${escHtml(agent.name)} — ${escHtml(agent.description)}">${escHtml(initialsOf(agent.name))}</span>`).join('') || '<span class="archive-dash-empty">Nenhum agente encontrado.</span>'}</div>
+          <button type="button" class="archive-dash-link" data-goto="agents">Ver todos os agentes →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Fila de continuação</h3><span class="archive-dash-state" data-on="${!!continuation.enabled}">${continuation.enabled ? 'Ativa' : 'Em espera'}</span></div>
+          <p class="archive-dash-text">${continuation.prompt.trim() ? escHtml(continuation.prompt.slice(0, 140)) : 'Nenhum prompt pronto. Defina um para a IA continuar sozinha ao terminar.'}</p>
+          <button type="button" class="archive-dash-link" data-goto="tasks">Configurar fila →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Auto WARP</h3><span class="archive-dash-state" data-on="${!!autoWarpState}">${autoWarpState ? 'Ligado' : 'Desligado'}</span></div>
+          <p class="archive-dash-text">Troca o IP do WARP e reenvia a continuação quando a mensagem de limite grátis aparece.</p>
+          <button type="button" class="archive-dash-link" data-goto="tasks">Abrir controles →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Notas</h3><span class="archive-dash-chip">${notes.length}</span></div>
+          ${notes.length ? `<ul class="archive-dash-mini">${notes.slice(0, 3).map(note => `<li data-done="${note.done}">${escHtml(note.text.slice(0, 90))}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Sem notas ainda.</p>'}
+          <button type="button" class="archive-dash-link" data-goto="notes">Abrir notas →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Arquivos do projeto</h3><span class="archive-dash-chip">${files.length}</span></div>
+          ${files.length ? `<ul class="archive-dash-mini">${files.slice(0, 5).map(file => `<li>${file.dir ? '▸ ' : ''}${escHtml(file.name)}${file.dir ? '' : ' · ' + formatBytes(file.size)}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Pasta do projeto vazia.</p>'}
+          <button type="button" class="archive-dash-link" data-goto="files">Ver arquivos →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Atividade</h3><span class="archive-dash-chip">${sessions.length}</span></div>
+          ${sessions.length ? `<ul class="archive-dash-mini">${sessions.slice(0, 4).map(s => `<li>${escHtml(s.title)}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Sem conversas recentes.</p>'}
+          <button type="button" class="archive-dash-link" data-goto="activity">Ver atividade →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Atualização</h3><span class="archive-dash-state" data-on="${!!(updateState && updateState.hasUpdate)}">${updateState && updateState.hasUpdate ? 'Nova versão' : 'Automática'}</span></div>
+          <p class="archive-dash-text">${escHtml(updateLabel(updateState))}</p>
+          <button type="button" class="archive-dash-link" data-goto="updates">Abrir atualizações →</button>
+        </article>
+      </div>`;
+  }
+
+  function agentsTemplate() {
+    const agents = orderedAgents(dashData?.agents || []);
+    if (!agents.length) return '<p class="archive-dash-empty">Nenhum agente em runtime/defaults/agents.</p>';
+    return `<div class="archive-dash-agents">${agents.map((agent, i) => `
+      <article class="archive-dash-agent" style="--i:${i}">
+        <span class="archive-dash-avatar archive-dash-avatar-lg" aria-hidden="true">${escHtml(initialsOf(agent.name))}</span>
+        <div>
+          <div class="archive-dash-agent-head"><strong>${escHtml(agent.name)}</strong><span class="archive-dash-chip">${escHtml(agent.stage)}</span></div>
+          <p>${escHtml(agent.description || 'Agente do Archive Code.')}</p>
+        </div>
+      </article>`).join('')}</div>`;
+  }
+
+  function tasksTemplate() {
+    return `
+      <div class="archive-dash-columns">
+        <section class="archive-dash-card archive-dash-form">
+          <h3>Fila de continuação</h3>
+          <p class="archive-dash-text">Prompt enviado automaticamente quando a IA termina a tarefa atual. Só dispara com o compositor vazio e sem geração em andamento; com Auto WARP ligado e limite grátis na tela, o Auto WARP tem prioridade.</p>
+          <label>Prompt de continuação
+            <textarea class="archive-dash-continue-prompt" rows="4" placeholder="ex.: Continue de onde parou, conclua a etapa atual e entregue o artefato completo.">${escHtml(continuation.prompt || '')}</textarea>
+          </label>
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-enabled" ${continuation.enabled ? 'checked' : ''}> Ativar fila de continuação</label>
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-repeat" ${continuation.repeat ? 'checked' : ''}> Repetir sempre que a IA terminar (até desligar)</label>
+          <label>Atraso após o término (ms)
+            <input type="number" class="archive-dash-continue-delay" min="800" max="60000" step="100" value="${Number(continuation.delayMs) || 1500}">
+          </label>
+          <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-continue">Salvar fila</button><span class="archive-dash-note">Estado: ${continuation.enabled ? 'ativa' : 'em espera'}</span></div>
+        </section>
+        <section class="archive-dash-card">
+          <h3>Auto WARP</h3>
+          <p class="archive-dash-text">Quando a mensagem de limite grátis aparece no chat, fecha o aviso, troca o IP do Cloudflare WARP e envia a continuação, insistindo até conseguir um IP novo.</p>
+          <div class="archive-dash-form-actions">
+            <button type="button" data-action="toggle-autowarp" aria-pressed="${autoWarpState}">${autoWarpState ? 'Desligar Auto WARP' : 'Ligar Auto WARP'}</button>
+            <span class="archive-dash-note">Agora: ${autoWarpState ? 'ligado' : 'desligado'}</span>
+          </div>
+          <h3 style="margin-top:18px">Troca de IP manual</h3>
+          <div class="archive-dash-form-actions">
+            <button type="button" data-action="rotate-ip">Trocar IP agora</button>
+            <button type="button" data-action="system-ip">Usar internet normal</button>
+          </div>
+          <p class="archive-dash-note">Para comando próprio de troca de IP, abra Configurações no compositor.</p>
+        </section>
+      </div>`;
+  }
+
+  function notesTemplate() {
+    const notes = dashData?.notes || [];
+    return `
+      <section class="archive-dash-card">
+        <h3>Notas</h3>
+        <div class="archive-dash-note-add">
+          <input type="text" class="archive-dash-note-input" maxlength="2000" placeholder="Escreva uma nota e pressione Enter…" autocomplete="off">
+          <button type="button" class="archive-primary" data-action="add-note">Adicionar</button>
+        </div>
+        ${notes.length ? `<ul class="archive-dash-notes">${notes.map(note => `
+          <li data-done="${note.done}">
+            <button type="button" class="archive-dash-note-toggle" data-action="toggle-note" data-id="${escHtml(note.id)}" aria-label="${note.done ? 'Marcar como pendente' : 'Concluir nota'}">${note.done ? '✓' : '○'}</button>
+            <span>${escHtml(note.text)}</span>
+            <button type="button" class="archive-dash-note-remove" data-action="remove-note" data-id="${escHtml(note.id)}" aria-label="Excluir nota">✕</button>
+          </li>`).join('')}</ul>` : '<p class="archive-dash-empty">Sem notas ainda. Use o campo acima para anotar ideias, tarefas e lembretes.</p>'}
+      </section>`;
+  }
+
+  function filesTemplate() {
+    const files = dashData?.files || [];
+    const dir = dashData?.projectDir || '';
+    return `
+      <section class="archive-dash-card">
+        <div class="archive-dash-card-head"><h3>Arquivos do projeto</h3><span class="archive-dash-chip">${files.length}</span></div>
+        <p class="archive-dash-path">${escHtml(dir || 'Projeto ativo indisponível')}</p>
+        ${files.length ? `<table class="archive-dash-table"><thead><tr><th>Nome</th><th>Tamanho</th><th>Modificado</th></tr></thead><tbody>${files.map(file => `<tr><td>${file.dir ? '▸ ' : ''}${escHtml(file.name)}</td><td>${file.dir ? 'pasta' : formatBytes(file.size)}</td><td>${file.modified ? formatDate(file.modified) : '—'}</td></tr>`).join('')}</tbody></table>` : '<p class="archive-dash-empty">Nenhum arquivo no primeiro nível do projeto.</p>'}
+      </section>`;
+  }
+
+  function activityTemplate() {
+    const sessions = dashData?.sessions || [];
+    return `
+      <div class="archive-dash-columns">
+        <section class="archive-dash-card">
+          <h3>Conversas recentes</h3>
+          ${sessions.length ? `<ul class="archive-dash-list">${sessions.map(s => `<li><span>${escHtml(s.title)}</span><small>${s.updated ? formatDate(s.updated) : ''}</small></li>`).join('')}</ul>` : '<p class="archive-dash-empty">Sem conversas recentes.</p>'}
+        </section>
+        <section class="archive-dash-card">
+          <h3>Eventos do app</h3>
+          ${activityFeed.length ? `<ul class="archive-dash-list">${activityFeed.map(item => `<li><span>${escHtml(item.text)}</span><small>${formatDate(item.at)}</small></li>`).join('')}</ul>` : '<p class="archive-dash-empty">Os eventos desta sessão (fila, atualização, autocorreção) aparecem aqui.</p>'}
+        </section>
+      </div>`;
+  }
+
+  function appearanceTemplate() {
+    const bg = BACKGROUNDS.includes(settings?.background) ? settings.background : 'tropa';
+    return `
+      <section class="archive-dash-card">
+        <h3>Plano de fundo</h3>
+        <div class="archive-dash-swatches">
+          ${BACKGROUNDS.map(id => `<button type="button" class="archive-dash-swatch" data-bg="${id}" data-active="${id === bg}" title="${BACKGROUND_LABELS[id]}"><span class="archive-dash-swatch-preview" data-bg="${id}"></span><span>${BACKGROUND_LABELS[id]}</span></button>`).join('')}
+        </div>
+        <label class="archive-dash-bg-custom" ${bg === 'custom' ? '' : 'hidden'}>URL da imagem (custom)
+          <input type="text" class="archive-dash-bg-url" spellcheck="false" placeholder="https://… ou file:///C:/…" value="${escHtml(settings?.backgroundCustom || '')}">
+        </label>
+        <div class="archive-dash-form-actions">
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-wallpaper" ${settings?.wallpaper === false ? '' : 'checked'}> Mostrar plano de fundo</label>
+          <label class="archive-dash-range">Opacidade <input type="range" class="archive-dash-opacity" min="5" max="100" value="${Math.round((Number(settings?.opacity) || 0.72) * 100)}"></label>
+        </div>
+      </section>
+      <section class="archive-dash-card">
+        <h3>Comportamento</h3>
+        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-autocorrect" ${settings?.autocorrect === false ? '' : 'checked'}> Autocorreção em português ao digitar espaço</label>
+        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-default" ${settings?.dashboard === false ? '' : 'checked'}> Abrir este painel ao iniciar o app</label>
+        <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-appearance">Salvar aparência</button></div>
+      </section>`;
+  }
+
+  function updatesTemplate() {
+    const state = updateState || {};
+    const progress = Math.max(0, Math.min(100, Number(state.progress) || 0));
+    const busy = ['downloading', 'verifying', 'installing'].includes(state.phase);
+    return `
+      <section class="archive-dash-card archive-dash-updates">
+        <div class="archive-dash-card-head"><h3>Atualizações</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${state.hasUpdate ? 'Disponível' : (state.phase === 'up-to-date' ? 'Em dia' : '—')}</span></div>
+        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.6.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
+        ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
+        <div class="archive-dash-form-actions">
+          <button type="button" data-action="check-update" ${busy ? 'disabled' : ''}>Verificar agora</button>
+          <button type="button" class="archive-primary" data-action="install-update" ${!state.hasUpdate || busy ? 'disabled' : ''}>Baixar e instalar ${state.latestVersion ? escHtml(state.latestVersion) : ''}</button>
+        </div>
+        ${state.notes ? `<pre class="archive-dash-release">${escHtml(state.notes)}</pre>` : ''}
+        <p class="archive-dash-note">O app confere o GitHub a cada 6 horas e instala sozinho quando há versão nova: baixa ArchiveCode-Setup.exe, confere o SHA-256 publicado e roda o instalador em silêncio.</p>
+      </section>`;
+  }
+
+  function viewTemplate(view) {
+    if (view === 'agents') return agentsTemplate();
+    if (view === 'tasks') return tasksTemplate();
+    if (view === 'notes') return notesTemplate();
+    if (view === 'files') return filesTemplate();
+    if (view === 'activity') return activityTemplate();
+    if (view === 'appearance') return appearanceTemplate();
+    if (view === 'updates') return updatesTemplate();
+    return overviewTemplate();
+  }
+
+  async function persistNotes(notes) {
+    const saved = await api.notesSet({ notes });
+    if (dashData) dashData.notes = saved;
+    return saved;
+  }
+
+  function bindDashboardView(content) {
+    content.querySelectorAll('[data-goto]').forEach(button => {
+      button.onclick = () => { dashView = button.dataset.goto; renderDashboard(); };
+    });
+    const action = (name, handler) => content.querySelectorAll(`[data-action="${name}"]`).forEach(button => { button.onclick = () => handler(button); });
+    action('save-continue', async () => {
+      const prompt = content.querySelector('.archive-dash-continue-prompt')?.value || '';
+      const enabled = !!content.querySelector('.archive-dash-continue-enabled')?.checked;
+      const repeat = !!content.querySelector('.archive-dash-continue-repeat')?.checked;
+      const delayMs = Number(content.querySelector('.archive-dash-continue-delay')?.value) || 1500;
+      if (enabled && !prompt.trim()) return toast('Escreva o prompt de continuação antes de ativar a fila.', 8000);
+      try {
+        await saveContinuation({ prompt, enabled, repeat, delayMs: Math.max(800, Math.min(60000, delayMs)) });
+        continuationIdleSince = 0;
+        logActivity(enabled ? 'Fila de continuação ativada.' : 'Fila de continuação em espera.');
+        toast(enabled ? 'Fila de continuação salva e ativa.' : 'Fila de continuação salva (em espera).', 6000);
+        renderDashboard();
+      } catch (error) { toast('Fila de continuação: ' + (error?.message || String(error)), 9000); }
+    });
+    action('toggle-autowarp', async () => {
+      try {
+        const saved = await api.autoWarpSet({ enabled: !autoWarpState });
+        autoWarpState = saved?.enabled === true;
+        applyAutoWarp(autoWarpState);
+        logActivity('Auto WARP ' + (autoWarpState ? 'ligado' : 'desligado') + ' pelo painel.');
+        if (autoWarpState) scheduleAutoWarpCheck(500);
+        renderDashboard();
+      } catch (error) { toast('Auto WARP: ' + (error?.message || String(error)), 9000); }
+    });
+    action('rotate-ip', async button => {
+      button.disabled = true; button.textContent = 'Trocando…';
+      try { await rotateWarp(); logActivity('Troca de IP manual solicitada.'); }
+      finally { renderDashboard(); }
+    });
+    action('system-ip', async button => {
+      button.disabled = true;
+      try { await useSystem(); logActivity('Internet normal ativada.'); }
+      finally { renderDashboard(); }
+    });
+    action('add-note', async () => {
+      const input = content.querySelector('.archive-dash-note-input');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+      try {
+        const notes = [...(dashData?.notes || []), { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), text, done: false, created: Date.now() }];
+        await persistNotes(notes);
+        logActivity('Nota adicionada.');
+        renderDashboard();
+      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+    });
+    const noteInput = content.querySelector('.archive-dash-note-input');
+    if (noteInput) noteInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); content.querySelector('[data-action="add-note"]')?.click(); } };
+    action('toggle-note', async button => {
+      const id = button.dataset.id;
+      try {
+        await persistNotes((dashData?.notes || []).map(note => note.id === id ? { ...note, done: !note.done } : note));
+        renderDashboard();
+      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+    });
+    action('remove-note', async button => {
+      const id = button.dataset.id;
+      try {
+        await persistNotes((dashData?.notes || []).filter(note => note.id !== id));
+        renderDashboard();
+      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+    });
+    action('save-appearance', async button => {
+      button.disabled = true;
+      const bg = content.querySelector('.archive-dash-swatch[data-active="true"]')?.dataset.bg || 'tropa';
+      const next = {
+        background: bg,
+        backgroundCustom: content.querySelector('.archive-dash-bg-url')?.value.trim() || '',
+        wallpaper: !!content.querySelector('.archive-dash-wallpaper')?.checked,
+        opacity: Math.max(5, Math.min(100, Number(content.querySelector('.archive-dash-opacity')?.value) || 72)) / 100,
+        autocorrect: !!content.querySelector('.archive-dash-autocorrect')?.checked,
+        dashboard: !!content.querySelector('.archive-dash-default')?.checked
+      };
+      try {
+        const saved = await api.save(next);
+        apply(saved);
+        logActivity('Aparência salva: fundo ' + (BACKGROUND_LABELS[saved.background] || saved.background) + '.');
+        toast('Aparência salva.', 5000);
+        renderDashboard();
+      } catch (error) { toast('Aparência: ' + (error?.message || String(error)), 9000); button.disabled = false; }
+    });
+    content.querySelectorAll('.archive-dash-swatch').forEach(swatch => {
+      swatch.onclick = () => {
+        content.querySelectorAll('.archive-dash-swatch').forEach(item => { item.dataset.active = String(item === swatch); });
+        const custom = content.querySelector('.archive-dash-bg-custom');
+        if (custom) custom.hidden = swatch.dataset.bg !== 'custom';
+      };
+    });
+    const opacity = content.querySelector('.archive-dash-opacity');
+    if (opacity) opacity.oninput = () => document.documentElement.style.setProperty('--archive-wallpaper-opacity', String(Number(opacity.value) / 100));
+    action('check-update', async button => {
+      button.disabled = true; button.textContent = 'Verificando…';
+      try {
+        updateState = await api.updateCheck();
+        logActivity('Verificação de atualização manual: ' + updateLabel(updateState) + '.');
+      } catch (error) { toast('Atualização: ' + (error?.message || String(error)), 9000); }
+      finally { renderDashboard(); }
+    });
+    action('install-update', async button => {
+      button.disabled = true; button.textContent = 'Iniciando download…';
+      try {
+        const state = await api.updateInstall();
+        if (state) updateState = state;
+        logActivity('Instalação de atualização solicitada.');
+      } catch (error) { toast('Atualização: ' + (error?.message || String(error)), 9000); }
+      finally { renderDashboard(); }
+    });
+  }
+
+  function renderDashboard() {
+    const el = dashboardEl;
+    if (!el || !el.isConnected) return;
+    const view = DASH_VIEWS.find(([id]) => id === dashView) || DASH_VIEWS[0];
+    el.querySelectorAll('.archive-dash-nav button').forEach(button => {
+      const active = button.dataset.view === dashView;
+      button.dataset.active = String(active);
+      button.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    const title = el.querySelector('.archive-dash-title');
+    const sub = el.querySelector('.archive-dash-sub');
+    if (title) title.textContent = view[1];
+    if (sub) sub.textContent = dashView === 'overview'
+      ? (dashData?.projectDir || 'Projeto ativo') + (dashData?.mcp ? ' · MCP único: ' + dashData.mcp : '')
+      : view[1] + ' · Archive Code v' + (dashData?.version || '2.6.0');
+    const content = el.querySelector('.archive-dash-content');
+    if (!content) return;
+    content.dataset.view = dashView;
+    content.innerHTML = viewTemplate(dashView);
+    bindDashboardView(content);
+  }
+
+  function notifyUpdate(state) {
+    if (!state) return;
+    if (!state.hasUpdate || !state.latestVersion) return;
+    if (updateNotified === state.latestVersion) return;
+    updateNotified = state.latestVersion;
+    toast('Atualização ' + state.latestVersion + ' disponível. O Archive Code instala sozinho em instantes; acompanhe no Painel → Atualizações.', 12000);
+    logActivity('Atualização ' + state.latestVersion + ' detectada.');
+  }
+
+  function acceptUpdateState(state) {
+    if (!state || typeof state !== 'object') return;
+    updateState = state;
+    notifyUpdate(state);
+    if (dashboardEl && dashView === 'updates') renderDashboard();
+  }
+
+  async function refreshUpdateState(check) {
+    try {
+      const state = check && api.updateCheck ? await api.updateCheck() : await api.updateStatus?.();
+      acceptUpdateState(state);
+    } catch (error) { console.warn('[Archive][Update]', error?.message || String(error)); }
+  }
+
   // ---------------------------------------------------------------- Densidade da barra
   // A barra e nowrap: nunca quebra para segunda linha. Em compositor estreito (ou com label
   // temporario maior, como "Trocando…" e "Criando…"), a densidade compacta
@@ -1387,6 +2112,7 @@
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
     bar.querySelectorAll('.archive-config').forEach(b => { b.onclick = () => openConfigModal(); });
+    bar.querySelectorAll('.archive-painel').forEach(b => { b.onclick = () => openDashboard(); });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -1432,7 +2158,8 @@
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
         <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-config" aria-label="Configurações do Archive Code" title="Configurações: troca de IP, comando próprio, modelo do ditado e configurações do app">${SETTINGS_ICON}</button>`;
+        <button type="button" class="archive-painel" aria-label="Abrir o painel do Archive Code" aria-keyshortcuts="Control+Shift+D" title="Painel do Archive Code: agentes, tarefas, notas, arquivos, atividade, aparência e atualizações (Ctrl+Shift+D)">Painel</button>
+        <button type="button" class="archive-config" aria-label="Configurações do Archive Code" title="Configurações: troca de IP, comando próprio, aparência, fundo e configurações do app">${SETTINGS_ICON}</button>`;
       composer.prepend(bar);
       observeToolbar(bar);
       wire(bar);
@@ -1476,11 +2203,40 @@
     updateDictationPreview();
   });
 
+  // Atalho do painel: Ctrl+Shift+D abre/fecha; Esc fecha.
+  window.addEventListener('keydown', event => {
+    if (event.ctrlKey && event.shiftKey && !event.altKey && (event.key === 'D' || event.key === 'd')) {
+      event.preventDefault();
+      if (dashboardEl) closeDashboard(); else openDashboard();
+      return;
+    }
+    if (event.key === 'Escape' && dashboardEl) {
+      const tag = (event.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
+      closeDashboard();
+    }
+  });
+
+  api.onUpdateState?.(acceptUpdateState);
+
   mount();
-  api.get().then(value => { apply(value); }).catch(error => toast(error.message || String(error)));
+  api.get().then(value => {
+    apply(value);
+    if (value?.dashboard !== false) {
+      try {
+        if (!sessionStorage.getItem('archive.dashAutoShown')) {
+          sessionStorage.setItem('archive.dashAutoShown', '1');
+          setTimeout(() => { if (!dashboardEl && !document.querySelector('.archive-modal')) openDashboard(); }, 800);
+        }
+      } catch {}
+    }
+  }).catch(error => toast(error.message || String(error)));
   api.autoWarpGet?.().then(value => { applyAutoWarp(!!value?.enabled); if (autoWarpEnabled) scheduleAutoWarpCheck(800); }).catch(() => {});
+  loadContinuation();
+  refreshUpdateState(false);
   setInterval(warpStatus, 15000);
   setInterval(checkAutoWarp, 5000);
+  setInterval(checkContinuation, 1500);
 
   window.addEventListener('error', event => { console.error('[Archive] erro na página:', event.message); });
 })();

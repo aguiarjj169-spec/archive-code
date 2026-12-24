@@ -23,7 +23,17 @@ const archiveApi={
   onDictationPartial:callback=>{if(typeof callback!=='function')return;e.ipcRenderer.on('archive:dictation-partial',(_event,payload)=>{try{callback(payload);}catch{}});},
   detectModels:value=>e.ipcRenderer.invoke('archive:detect-models',value),
   saveProvider:value=>e.ipcRenderer.invoke('archive:save-provider',value),
+  freeApis:()=>e.ipcRenderer.invoke('archive:free-apis'),
+  continueGet:()=>e.ipcRenderer.invoke('archive:continue-get'),
+  continueSet:value=>e.ipcRenderer.invoke('archive:continue-set',value),
+  notesGet:()=>e.ipcRenderer.invoke('archive:notes-get'),
+  notesSet:value=>e.ipcRenderer.invoke('archive:notes-set',value),
+  dashboard:()=>e.ipcRenderer.invoke('archive:dashboard'),
   update:()=>e.ipcRenderer.invoke('archive:update-check-install'),
+  updateStatus:()=>e.ipcRenderer.invoke('archive:update-status'),
+  updateCheck:()=>e.ipcRenderer.invoke('archive:update-check'),
+  updateInstall:()=>e.ipcRenderer.invoke('archive:update-install'),
+  onUpdateState:callback=>{if(typeof callback!=='function')return;e.ipcRenderer.on('archive:update-state',(_event,payload)=>{try{callback(payload);}catch{}});},
   appVersion:()=>e.ipcRenderer.invoke('archive:app-version')
 };
 e.contextBridge.exposeInMainWorld('archive',archiveApi);

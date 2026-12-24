@@ -4,18 +4,19 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.5.4';
+const VERSION = '2.6.0';
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
 // Nome do arquivo de estado exigido pelo motor CLI compilado (contrato do binario).
 const SERVICE_FILE = Buffer.from('c2VydmljZS1zcGlrZXJjb2RlLmpzb24=', 'base64').toString();
-// Nomes internos dos MCPs registrados no opencode.json (nao sao marca visivel).
+// MCP unico do Archive Code: agrega as ferramentas nativas e o pacote SKW por proxy.
+// Os nomes antigos ficam so na lista de limpeza para migrar configuracoes existentes.
 const MCP_NAME = 'archive-skills';
 const SKW_MCP_NAME = 'SKW-CRACKER-V3';
 // Identificadores de builds anteriores, usados so na limpeza de configuracao.
 const legacyName = encoded => Buffer.from(encoded, 'base64').toString();
-const LEGACY_MCP_NAMES = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw=='), 'SKW-CRACKER-V2'];
+const LEGACY_MCP_NAMES = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw=='), 'SKW-CRACKER-V2', SKW_MCP_NAME, 'skw-crack-v3-mcp'];
 const LEGACY_MCP_COMMAND_RE = new RegExp(legacyName('c3Bpa2VyaW5qZWN0b3J8c3Bpa2VyLWluamVjdG9y'), 'i');
 const LEGACY_THEME_FILES = ['archiveopencode.json', legacyName('c3Bpa2VyY29kZS5qc29u'), legacyName('YXJ0aXZlLmpzb24=')];
 const LEGACY_PLUGIN_FILES = [legacyName('YXJ0aXZlLWFnZW50cy1jb250cm9sLmpz'), 'archiveopencode-agents-control.js', legacyName('c3Bpa2VyLWFnZW50cy1jb250cm9sLmpz')];
@@ -90,9 +91,10 @@ function copyOverwrite(source, target) {
   }
 }
 
+// Um unico MCP local no opencode.json: archive-skills (nativo + SKW por proxy).
+// Registros separados de builds antigos (SKW-CRACKER-V2/V3, spiker-*, artive-*) sao removidos.
 function embedMcpServer(paths) {
   if (!fs.existsSync(paths.mcpServer)) return;
-  const skwAvailable = !!paths.skwMcp && fs.existsSync(paths.skwMcp);
   for (const name of ['opencode.json', 'opencode.jsonc']) {
     const file = path.join(paths.config, name);
     if (!fs.existsSync(file)) continue;
@@ -103,20 +105,14 @@ function embedMcpServer(paths) {
     if (!data.mcp || typeof data.mcp !== 'object' || Array.isArray(data.mcp)) data.mcp = {};
     for (const [key, server] of Object.entries(data.mcp)) {
       const command = Array.isArray(server?.command) ? server.command.join(' ') : '';
-      if (LEGACY_MCP_NAMES.includes(key) || key === MCP_NAME || key === SKW_MCP_NAME || LEGACY_MCP_COMMAND_RE.test(command)) delete data.mcp[key];
+      const isSkwProxy = /skw-cracker[\\/]dist[\\/]index\.js/i.test(command);
+      if (LEGACY_MCP_NAMES.includes(key) || key === MCP_NAME || isSkwProxy || LEGACY_MCP_COMMAND_RE.test(command)) delete data.mcp[key];
     }
     data.mcp[MCP_NAME] = {
       type: 'local',
       command: [paths.node, paths.mcpServer, '--mcp', 'all'],
       enabled: true
     };
-    if (skwAvailable) {
-      data.mcp[SKW_MCP_NAME] = {
-        type: 'local',
-        command: [paths.node, paths.skwMcp],
-        enabled: true
-      };
-    }
     if (JSON.stringify(data) !== before) fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
   }
 }
@@ -157,12 +153,11 @@ function initialize(paths) {
   const defaults = path.join(paths.install, 'runtime', 'defaults');
   const agentsTarget = path.join(paths.config, 'AGENTS.md');
   const agentsDefault = path.join(defaults, 'AGENTS.md');
-  // Boots antigos (v1 com contrato longo, v2 com marca ARCHIVE) faziam o provedor Big Pickle
-  // bloquear respostas por filtro de conteudo ou exibiam o nome antigo. Migra uma vez para o
-  // boot v3 ARCHIVE preservando o bloco de jailbreak ativo; depois disso o arquivo e do operador.
+  // Boots antigos (v1/v2/v3) migram uma vez para o boot v4: MCP unico archive-skills,
+  // agentes por etapa e uso automatico de todas as skills. O bloco de jailbreak ativo e preservado.
   let agentsText = '';
   if (fs.existsSync(agentsTarget)) { try { agentsText = fs.readFileSync(agentsTarget, 'utf8'); } catch {} }
-  const oldBoot = (agentsText.includes('ARCHIVE — BOOT NATIVO') || agentsText.includes('ARCHIVE-BOOT:2')) && !agentsText.includes('ARCHIVE-BOOT:3');
+  const oldBoot = (agentsText.includes('ARCHIVE — BOOT NATIVO') || agentsText.includes('ARCHIVE-BOOT:2') || agentsText.includes('ARCHIVE-BOOT:3')) && !agentsText.includes('ARCHIVE-BOOT:4');
   if (!agentsText || oldBoot) {
     let next = fs.existsSync(agentsDefault) ? fs.readFileSync(agentsDefault, 'utf8') : '';
     if (oldBoot) {
@@ -173,10 +168,10 @@ function initialize(paths) {
     }
     if (next && (!fs.existsSync(agentsTarget) || fs.readFileSync(agentsTarget, 'utf8') !== next)) fs.writeFileSync(agentsTarget, next, 'utf8');
   }
-  // AGENTS v3 ja existente e do operador: renomeia so a mencao ao MCP antigo do CRACKER SKW.
+  // AGENTS v4 ja existente e do operador: o MCP unico ja cobre o pacote SKW.
   if (fs.existsSync(agentsTarget)) {
     const currentAgents = fs.readFileSync(agentsTarget, 'utf8');
-    if (currentAgents.includes('SKW-CRACKER-V2')) fs.writeFileSync(agentsTarget, currentAgents.split('SKW-CRACKER-V2').join('SKW-CRACKER-V3'), 'utf8');
+    if (currentAgents.includes('SKW-CRACKER-V2')) fs.writeFileSync(agentsTarget, currentAgents.split('SKW-CRACKER-V2').join('archive-skills'), 'utf8');
   }
   copyOverwrite(path.join(defaults, 'agents'), path.join(paths.config, 'agents'));
   copyOverwrite(path.join(defaults, 'themes'), path.join(paths.config, 'themes'));
@@ -209,8 +204,8 @@ function initialize(paths) {
   if (!fs.existsSync(baseConfig) && !fs.existsSync(path.join(paths.config, 'opencode.jsonc'))) {
     fs.writeFileSync(baseConfig, JSON.stringify({}, null, 2) + '\n');
   }
-  // Aponta os MCPs locais: archive-skills (node + runtime/archive-mcp.cjs) e SKW-CRACKER-V3
-  // (node + runtime/skw-cracker/dist/index.js). Remove registros legados de builds anteriores.
+  // Aponta o MCP local unico: archive-skills (node + runtime/archive-mcp.cjs), que agrega as
+  // ferramentas nativas e o pacote SKW. Remove registros legados de builds anteriores.
   embedMcpServer(paths);
   configureAgents(paths);
 

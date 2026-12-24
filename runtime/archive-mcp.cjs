@@ -6,9 +6,121 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
+const { spawn } = require('node:child_process');
 const lib = require('./archive-skills.cjs');
 const computerUse = require('./computer-use.cjs');
 const screenStream = require('./screen-stream.cjs');
+
+// ---------- Proxy do pacote SKW CRACKER V3 ----------
+// O pacote e um servidor MCP ESM proprio (runtime/skw-cracker/dist/index.js). Em vez de
+// registrar um segundo MCP no opencode.json, este servidor o inicia como filho e agrega
+// as ferramentas dele a tools/list e tools/call. Se o filho falhar, as ferramentas nativas
+// continuam funcionando e o erro do filho so aparece no stderr.
+const SKW_ENTRY = path.join(__dirname, 'skw-cracker', 'dist', 'index.js');
+const SKW_PREFIX = 'skw_';
+const skw = {
+  child: null,
+  ready: null,
+  nextId: 900000,
+  pending: new Map(),
+  tools: [],
+  failed: null,
+  buffer: ''
+};
+
+function skwWrite(message) {
+  if (!skw.child || !skw.child.stdin || skw.child.killed) return false;
+  try { skw.child.stdin.write(JSON.stringify(message) + '\n'); return true; } catch { return false; }
+}
+
+function skwRequest(method, params, timeoutMs = 60000) {
+  return new Promise((resolve, reject) => {
+    if (!skw.child) return reject(new Error('SKW indisponível'));
+    const id = ++skw.nextId;
+    const timer = setTimeout(() => { skw.pending.delete(id); reject(new Error('SKW timeout em ' + method)); }, timeoutMs);
+    if (timer.unref) timer.unref();
+    skw.pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject: error => { clearTimeout(timer); reject(error); } });
+    if (!skwWrite({ jsonrpc: '2.0', id, method, params })) {
+      skw.pending.delete(id);
+      clearTimeout(timer);
+      reject(new Error('SKW fechado'));
+    }
+  });
+}
+
+function skwStart() {
+  if (skw.ready) return skw.ready;
+  if (!fs.existsSync(SKW_ENTRY)) { skw.failed = 'pacote SKW ausente em ' + SKW_ENTRY; skw.ready = Promise.resolve([]); return skw.ready; }
+  skw.ready = new Promise(resolve => {
+    let settled = false;
+    const finish = list => { if (!settled) { settled = true; resolve(list); } };
+    let child;
+    try {
+      child = spawn(process.execPath, [SKW_ENTRY], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, ARCHIVE_SKW_PROXY: '1' } });
+    } catch (error) {
+      skw.failed = 'falha ao iniciar SKW: ' + (error?.message || error);
+      return finish([]);
+    }
+    skw.child = child;
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => {
+      skw.buffer += chunk;
+      let index;
+      while ((index = skw.buffer.indexOf('\n')) >= 0) {
+        const line = skw.buffer.slice(0, index).trim();
+        skw.buffer = skw.buffer.slice(index + 1);
+        if (!line) continue;
+        let msg; try { msg = JSON.parse(line); } catch { continue; }
+        if (msg.id !== undefined && msg.id !== null && (msg.result !== undefined || msg.error !== undefined)) {
+          const waiter = skw.pending.get(msg.id);
+          if (waiter) {
+            skw.pending.delete(msg.id);
+            if (msg.error) waiter.reject(new Error(msg.error.message || 'SKW erro')); else waiter.resolve(msg.result);
+          }
+        } else if (msg.id !== undefined && msg.id !== null && msg.method) {
+          // Requisicao do filho para o cliente (sampling/roots): este proxy nao repassa.
+          skwWrite({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'nao suportado no proxy' } });
+        }
+      }
+    });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', chunk => { for (const line of String(chunk).split(/\r?\n/)) if (line.trim()) process.stderr.write('[skw-proxy] ' + line + '\n'); });
+    const down = reason => {
+      skw.failed = reason;
+      for (const waiter of skw.pending.values()) waiter.reject(new Error(reason));
+      skw.pending.clear();
+      if (skw.child === child) skw.child = null;
+      finish(skw.tools);
+    };
+    child.on('error', error => down('SKW erro: ' + (error?.message || error)));
+    child.on('exit', (code, signal) => down('SKW encerrou (' + (code ?? signal) + ')'));
+    (async () => {
+      try {
+        await skwRequest('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'archive-skills-proxy', version: '2.6.0' } }, 30000);
+        skwWrite({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} });
+        const listed = await skwRequest('tools/list', {}, 30000);
+        const list = Array.isArray(listed?.tools) ? listed.tools : [];
+        skw.tools = list.map(tool => ({
+          ...tool,
+          name: SKW_PREFIX + String(tool.name || '').replace(/^skw_/, ''),
+          description: '[SKW CRACKER V3] ' + String(tool.description || '')
+        })).filter(tool => tool.name.length > SKW_PREFIX.length);
+        finish(skw.tools);
+      } catch (error) {
+        skw.failed = error?.message || String(error);
+        finish([]);
+      }
+    })();
+  });
+  return skw.ready;
+}
+
+async function skwCall(originalName, args) {
+  await skwStart();
+  if (!skw.child) throw new Error('Pacote SKW indisponível: ' + (skw.failed || 'processo filho nao iniciado'));
+  const result = await skwRequest('tools/call', { name: originalName, arguments: args || {} }, 300000);
+  return result && typeof result === 'object' ? result : { content: [{ type: 'text', text: String(result ?? '') }] };
+}
 
 const argv = process.argv.slice(2);
 const mcpIndex = argv.indexOf('--mcp');
@@ -114,7 +226,7 @@ const tools = [
   },
   {
     name: 'project_sync',
-    description: 'Sincroniza as skills nativas e os MCPs archive-skills e SKW-CRACKER-V3 dentro de <root>/.opencode (idempotente).',
+    description: 'Sincroniza as skills nativas e o MCP unico archive-skills (nativo + SKW) dentro de <root>/.opencode (idempotente).',
     inputSchema: { type: 'object', additionalProperties: false, properties: { root: { type: 'string' } } }
   },
   {
@@ -462,7 +574,9 @@ function send(msg) {
   process.stdout.write(JSON.stringify(msg) + '\n');
 }
 
-function handle(msg) {
+// tools/list e tools/call passam pelo proxy SKW: as 18 ferramentas do pacote entram
+// com prefixo skw_ e o tools/call devolve o nome original ao servidor filho.
+async function handle(msg) {
   if (!msg || typeof msg !== 'object') return;
   const { id, method, params } = msg;
   if (method && method.startsWith('notifications/')) return;
@@ -472,17 +586,31 @@ function handle(msg) {
       send({ jsonrpc: '2.0', id, result: {
         protocolVersion: params?.protocolVersion || '2024-11-05',
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'archive-skills', version: '2.5.4' },
-        instructions: `Archive Code skill-pack MCP nativo (perfil ${profile}). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode e memory_* para a memória do projeto. O pacote CRACKER SKW roda no MCP SKW-CRACKER-V3.`
+        serverInfo: { name: 'archive-skills', version: '2.6.0' },
+        instructions: `Archive Code: MCP unico (perfil ${profile}) com as ferramentas nativas e o pacote SKW CRACKER V3 (prefixo skw_). Use skill_router_suggest para rotear a tarefa, skill_get para carregar o corpo da skill escolhida, project_sync para sincronizar <projeto>/.opencode, memory_* para a memoria do projeto e as ferramentas skw_* para crack e engenharia reversa (skw_crackear e a porta de entrada).`
       } });
     } else if (method === 'ping') {
       send({ jsonrpc: '2.0', id, result: {} });
     } else if (method === 'tools/list') {
-      send({ jsonrpc: '2.0', id, result: { tools } });
+      let merged = tools;
+      try {
+        const skwTools = await skwStart();
+        if (skwTools.length) merged = tools.concat(skwTools);
+        else if (skw.failed) process.stderr.write('[archive-mcp] SKW indisponivel: ' + skw.failed + '\n');
+      } catch (error) {
+        process.stderr.write('[archive-mcp] SKW indisponivel: ' + (error?.message || String(error)) + '\n');
+      }
+      send({ jsonrpc: '2.0', id, result: { tools: merged } });
     } else if (method === 'tools/call') {
       const name = params?.name;
-      Promise.resolve()
-        .then(() => callTool(name, params?.arguments || {}))
+      const args = params?.arguments || {};
+      return Promise.resolve()
+        .then(() => {
+          if (typeof name === 'string' && name.startsWith(SKW_PREFIX) && !tools.some(tool => tool.name === name)) {
+            return skwCall(name.slice(SKW_PREFIX.length), args);
+          }
+          return callTool(name, args);
+        })
         .then(result => send({ jsonrpc: '2.0', id, result }))
         .catch(error => send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Erro: ' + (error?.message || String(error)) }], isError: true } }));
     } else if (method === 'prompts/list') {
@@ -497,13 +625,34 @@ function handle(msg) {
   }
 }
 
+// Encerra quando o stdin fecha E todas as respostas pendentes (proxy SKW, ferramentas)
+// ja foram emitidas; sem isso um cliente em lote perde tools/list e tools/call.
+let closed = false;
+let inFlight = 0;
+function finishIfClosed() {
+  if (!closed || inFlight > 0) return;
+  try { if (skw.child) skw.child.kill(); } catch {}
+  process.exit(0);
+}
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on('line', line => {
   const trimmed = line.trim();
   if (!trimmed) return;
   let msg;
   try { msg = JSON.parse(trimmed); } catch { process.stderr.write('[archive-mcp] linha JSON inválida ignorada\n'); return; }
-  handle(msg);
+  inFlight++;
+  handle(msg).catch(error => {
+    const id = msg && typeof msg === 'object' && msg.id !== undefined && msg.id !== null ? msg.id : null;
+    if (id !== null) send({ jsonrpc: '2.0', id, error: { code: -32603, message: error?.message || String(error) } });
+  }).finally(() => {
+    inFlight--;
+    finishIfClosed();
+  });
 });
-rl.on('close', () => process.exit(0));
-process.stderr.write(`[archive-mcp:${profile}] pronto (${tools.length} ferramentas, ${lib.loadSkills().length} skills)\n`);
+rl.on('close', () => {
+  closed = true;
+  finishIfClosed();
+});
+process.on('exit', () => { try { if (skw.child) skw.child.kill(); } catch {} });
+if (process.env.ARCHIVE_SKW_PROXY !== '1') skwStart();
+process.stderr.write(`[archive-mcp:${profile}] pronto (${tools.length} ferramentas nativas, ${lib.loadSkills().length} skills, proxy SKW)\n`);

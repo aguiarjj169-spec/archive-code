@@ -127,7 +127,8 @@ function sliceSection(text, section) {
   return { body: lines.slice(start, end).join('\n'), section: lines[start] };
 }
 
-// MCPs que o Archive Code registra em todo projeto: o nativo (archive-skills) e o CRACKER SKW.
+// MCP unico registrado em todo projeto: archive-skills agrega as ferramentas nativas e o
+// pacote SKW (proxy stdio). O nome SKW_MCP_NAME fica so como legado para limpeza.
 const PROJECT_MCP_NAME = 'archive-skills';
 const SKW_MCP_NAME = 'SKW-CRACKER-V3';
 
@@ -137,22 +138,13 @@ function runtimeNode(root) {
 
 function projectMcpConfig() {
   const root = installRoot();
-  const mcp = {
+  return {
     [PROJECT_MCP_NAME]: {
       type: 'local',
       command: [runtimeNode(root), path.join(root, 'runtime', 'archive-mcp.cjs'), '--mcp', 'all'],
       enabled: true
     }
   };
-  const skwEntry = path.join(root, 'runtime', 'skw-cracker', 'dist', 'index.js');
-  if (fs.existsSync(skwEntry)) {
-    mcp[SKW_MCP_NAME] = {
-      type: 'local',
-      command: [runtimeNode(root), skwEntry],
-      enabled: true
-    };
-  }
-  return mcp;
 }
 
 function syncProject(root, paths = {}, options = {}) {
@@ -183,14 +175,18 @@ function syncProject(root, paths = {}, options = {}) {
     skills++;
     walk(path.join(source, entry.name), path.join(target, entry.name));
   }
-  // MCPs do projeto (nativo + CRACKER SKW) + marcador
+  // MCP unico do projeto (archive-skills) + marcador; registros antigos sao removidos.
   const configFile = path.join(opencodeDir, 'opencode.json');
   let config = {};
   if (fs.existsSync(configFile)) { try { config = JSON.parse(fs.readFileSync(configFile, 'utf8')); } catch { config = {}; } }
   const mcp = (config.mcp && typeof config.mcp === 'object' && !Array.isArray(config.mcp)) ? config.mcp : {};
   const legacyName = encoded => Buffer.from(encoded, 'base64').toString();
-  const legacyMcp = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw=='), PROJECT_MCP_NAME, SKW_MCP_NAME, 'SKW-CRACKER-V2'];
+  const legacyMcp = [legacyName('c3Bpa2VyLWNoZWF0'), legacyName('YXJ0aXZlLXNraWxscw=='), PROJECT_MCP_NAME, SKW_MCP_NAME, 'SKW-CRACKER-V2', 'skw-crack-v3-mcp'];
   for (const legacy of legacyMcp) delete mcp[legacy];
+  for (const [key, server] of Object.entries(mcp)) {
+    const command = Array.isArray(server?.command) ? server.command.join(' ') : '';
+    if (/skw-cracker[\\/]dist[\\/]index\.js/i.test(command)) delete mcp[key];
+  }
   Object.assign(mcp, projectMcpConfig());
   config.mcp = mcp;
   const configText = JSON.stringify(config, null, 2) + '\n';
@@ -208,7 +204,7 @@ function syncProject(root, paths = {}, options = {}) {
     }
   }
   const noteFile = path.join(opencodeDir, 'ARCHIVE.md');
-  const note = '# Archive Code — .opencode\n\nEste diretório é sincronizado automaticamente pelo Archive Code.\n\n- `skills/`: todas as skills nativas do Archive Code.\n- `opencode.json`: MCPs locais `archive-skills` (node + runtime/archive-mcp.cjs) e `SKW-CRACKER-V3` (node + runtime/skw-cracker/dist/index.js).\n- `../jailbreaks/`: biblioteca de jailbreaks do projeto (botão Jailbreak).\n\nNada aqui depende de executáveis externos.\n';
+  const note = '# Archive Code — .opencode\n\nEste diretório é sincronizado automaticamente pelo Archive Code.\n\n- `skills/`: todas as skills nativas do Archive Code.\n- `opencode.json`: MCP local único `archive-skills` (node + runtime/archive-mcp.cjs), que agrega as ferramentas nativas, computer-use, visão em tempo real e o pacote SKW CRACKER V3.\n- `../jailbreaks/`: biblioteca de jailbreaks do projeto (botão Jailbreak).\n\nNada aqui depende de executáveis externos.\n';
   if (!fs.existsSync(noteFile) || fs.readFileSync(noteFile, 'utf8') !== note) fs.writeFileSync(noteFile, note);
   // Remove a nota antiga de builds anteriores.
   const oldNoteName = Buffer.from('QVJUSVZFLm1k', 'base64').toString();

@@ -1,5 +1,6 @@
-// Teste do runtime Archive Code: resolve caminhos, inicializa em diretorios temporarios,
-// confere conteudo semeado, sincronizacao .opencode, MCP nativo e MCP SKW-CRACKER-V3.
+// Teste do runtime Archive Code 2.6.0: resolve caminhos, inicializa em diretorios temporarios,
+// confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
+// ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -7,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 
 const install = process.argv[2] || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs', 'ArchiveOpencode');
 const runtime = path.join(install, 'runtime');
-const { resolvePaths, initialize, environment, DEFAULT_PORT, SERVICE_FILE, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES } = require(path.join(runtime, 'paths.cjs'));
+const { resolvePaths, initialize, environment, DEFAULT_PORT, SERVICE_FILE, MCP_NAME, SKW_MCP_NAME, LEGACY_MCP_NAMES, LEGACY_THEME_FILES, LEGACY_PLUGIN_FILES, VERSION: RUNTIME_VERSION } = require(path.join(runtime, 'paths.cjs'));
 const skillsLib = require(path.join(runtime, 'archive-skills.cjs'));
 const speech = require(path.join(runtime, 'speech.cjs'));
 
@@ -28,7 +29,9 @@ fs.writeFileSync(path.join(seed, 'opencode.json'), JSON.stringify({
   mcp: {
     [LEGACY_MCP_NAMES[0]]: { type: 'local', command: ['C:\\antigo\\legado-injector.exe', '--mcp', 'cheat'], enabled: true },
     [LEGACY_MCP_NAMES[1]]: { type: 'local', command: ['C:\\antigo\\legado-mcp.cjs'], enabled: true },
-    'SKW-CRACKER-V2': { type: 'local', command: ['C:\\antigo\\skw-v2\\dist\\index.js'], enabled: true }
+    'SKW-CRACKER-V2': { type: 'local', command: ['C:\\antigo\\skw-v2\\dist\\index.js'], enabled: true },
+    [SKW_MCP_NAME]: { type: 'local', command: ['C:\\Program Files\\Archive\\runtime\\node.exe', 'C:\\Program Files\\Archive\\runtime\\skw-cracker\\dist\\index.js'], enabled: true },
+    'skw-crack-v3-mcp': { type: 'local', command: ['C:\\antigo\\skw-v3\\dist\\index.js'], enabled: true }
   }
 }, null, 2));
 fs.writeFileSync(path.join(seed, 'cli.json'), JSON.stringify({ theme: { name: 'legado', mode: 'dark' } }, null, 2));
@@ -66,26 +69,29 @@ const state = JSON.parse(stateText);
 const cli = JSON.parse(fs.readFileSync(path.join(configDir, 'cli.json'), 'utf8'));
 const agents = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 const settings = require(path.join(runtime, 'agents-settings.cjs'))(configDir);
-const mcp = config.mcp?.['archive-skills'];
-const skwMcp = config.mcp?.['SKW-CRACKER-V3'];
+const mcp = config.mcp?.[MCP_NAME];
+const mcpKeys = Object.keys(config.mcp || {});
 
 const project = path.join(tmp, 'projeto');
 fs.mkdirSync(path.join(project, '.opencode'), { recursive: true });
 fs.writeFileSync(path.join(project, '.opencode', 'opencode.json'), JSON.stringify({ mcp: { 'SKW-CRACKER-V2': { type: 'local', command: ['antigo'], enabled: true } } }, null, 2));
 const sync = skillsLib.syncProject(project, paths);
 const projectConfig = JSON.parse(fs.readFileSync(path.join(project, '.opencode', 'opencode.json'), 'utf8'));
-const projectMcp = projectConfig.mcp?.['archive-skills'];
-const projectSkwMcp = projectConfig.mcp?.['SKW-CRACKER-V3'];
+const projectMcp = projectConfig.mcp?.[MCP_NAME];
+const projectMcpKeys = Object.keys(projectConfig.mcp || {});
 const projectSkills = fs.readdirSync(path.join(project, '.opencode', 'skills'));
 
+const skwNames = ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'ler_caso', 'sessao', 'painel', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'];
 const rpc = [
   { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } },
   { jsonrpc: '2.0', id: 2, method: 'tools/list' },
   { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'skill_router_suggest', arguments: { task: 'criar jailbreak para GPT com persona sem restricao' } } },
   { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'skill_list', arguments: {} } },
-  { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'skill_router_suggest', arguments: { task: 'crackear exe protegido com VMProtect, remover trial e gerar keygen' } } }
+  { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'skill_router_suggest', arguments: { task: 'crackear exe protegido com VMProtect, remover trial e gerar keygen' } } },
+  { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'skw_status_cracker', arguments: {} } },
+  { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'skw_ambiente', arguments: {} } }
 ].map(line => JSON.stringify(line)).join('\n') + '\n';
-const mcpRun = spawnSync(paths.node, [paths.mcpServer, '--mcp', 'all'], { input: rpc, encoding: 'utf8', timeout: 20000, windowsHide: true });
+const mcpRun = spawnSync(paths.node, [paths.mcpServer, '--mcp', 'all'], { input: rpc, encoding: 'utf8', timeout: 60000, windowsHide: true });
 const mcpLines = (mcpRun.stdout || '').trim().split(/\r?\n/).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
 const byId = id => mcpLines.find(msg => msg.id === id);
 const initResult = byId(1)?.result;
@@ -93,6 +99,9 @@ const toolsResult = byId(2)?.result;
 const routerText = byId(3)?.result?.content?.[0]?.text || '';
 const listText = byId(4)?.result?.content?.[0]?.text || '';
 const crackRouterText = byId(5)?.result?.content?.[0]?.text || '';
+const skwStatusText = byId(6)?.result?.content?.[0]?.text || '';
+const skwAmbienteText = byId(7)?.result?.content?.[0]?.text || '';
+const skwStatusIsError = byId(6)?.result?.isError === true;
 
 // MCP CRACKER SKW (SKW-CRACKER-V3): servidor ESM proprio com SDK/zod em runtime/skw-cracker.
 const skwEntry = path.join(runtime, 'skw-cracker', 'dist', 'index.js');
@@ -109,7 +118,7 @@ const skwLines = (skwRun.stdout || '').trim().split(/\r?\n/).filter(Boolean).map
 const skwById = id => skwLines.find(msg => msg.id === id);
 const skwInit = skwById(1)?.result;
 const skwTools = skwById(2)?.result?.tools || [];
-const skwStatusText = skwById(3)?.result?.content?.[0]?.text || '';
+const skwDirectStatusText = skwById(3)?.result?.content?.[0]?.text || '';
 
 // Ditado por voz: status do whisper.cpp local, utilitarios de audio e transcricao real do jfk.wav.
 const speechInfo = speech.status({ paths });
@@ -131,18 +140,16 @@ const trimmed = speech.trimSilence(Buffer.from(trimmedSamples.buffer), 16000);
 const speechArgs = speech.whisperArgs({ model: 'm', threads: 8, language: 'pt' }, 'x.wav', 'out', {}).args;
 const speechSource = fs.readFileSync(path.join(runtime, 'speech.cjs'), 'utf8');
 
-// Ditado em streaming: planos por modelo, corte silencioso, flags de parcial e hub de parciais.
-const dictSmall = speech.dictationPlan({ dictationModel: 'small' });
-const dictBase = speech.dictationPlan({ dictationModel: 'base' });
-const dictLarge = speech.dictationPlan({ dictationModel: 'large' });
+// Ditado em streaming: modelo unico (large-v3-turbo) para parciais e final, corte silencioso, flags de parcial e hub.
 const dictDefault = speech.dictationPlan({});
-const dictBad = speech.dictationPlan({ dictationModel: 'invalido' });
+const dictAgain = speech.dictationPlan({ dictationModel: 'small' });
+const dictInvalid = speech.dictationPlan({ dictationModel: 'invalido' });
 const cutBuf = Buffer.alloc(16000 * 2 * 25, 0x7f);
 for (let i = 20 * 16000; i < 20 * 16000 + 320; i++) cutBuf.writeInt16LE(0, i * 2);
 const quietCut = speech.findQuietCut(cutBuf, 0, 20 * 16000 * 2 + 640, 25 * 16000 * 2);
 const streamArgs = speech.whisperArgs({ model: 'm', threads: 8, language: 'pt' }, 'x.wav', 'out', { beamSize: 1, bestOf: 1 }).args;
 const hub = speech.createDictationHub({ paths });
-const hubStart = hub.start({ language: 'pt', dictationModel: 'large' }, () => {});
+const hubStart = hub.start({ language: 'pt' }, () => {});
 const hubPushEmpty = hubStart.ok ? hub.push(hubStart.id, { pcm16Base64: '', sampleRate: 48000 }) : {};
 const hubPushNoSession = hub.push('nao-existe', { pcm16Base64: 'AAAA', sampleRate: 48000 });
 const hubPushOk = hubStart.ok ? hub.push(hubStart.id, { pcm16Base64: Buffer.alloc(96).toString('base64'), sampleRate: 48000 }) : {};
@@ -150,8 +157,8 @@ const hubCancel1 = hubStart.ok ? hub.cancel(hubStart.id) : {};
 const hubCancel2 = hubStart.ok ? hub.cancel(hubStart.id) : {};
 const hubCount = hub.count();
 hub.shutdown();
-const speechExportNames = ['TARGET_RATE', 'DEFAULT_MODEL', 'MODEL_PREFERENCE', 'BEAM_SIZE', 'BEST_OF', 'PROMPT_PT', 'PROMPT_EN', 'DICTATION_MODELS', 'DEFAULT_DICTATION_MODEL', 'PARTIAL_WINDOW_MS', 'PARTIAL_COMMIT_MS', 'dictationPlan', 'createDictationHub', 'resolveSpeech', 'status', 'resamplePcm16', 'normalizePcm16', 'trimSilence', 'promptForLanguage', 'whisperArgs', 'buildWav', 'cleanTranscript', 'peakOf', 'findQuietCut', 'transcribePcm', 'transcribeWavFile'];
-const speechExportCheck = speechExportNames.every(name => speech[name] !== undefined);
+const speechExportNames = ['TARGET_RATE', 'DEFAULT_MODEL', 'SINGLE_MODEL', 'MODEL_PREFERENCE', 'BEAM_SIZE', 'BEST_OF', 'PROMPT_PT', 'PROMPT_EN', 'PARTIAL_WINDOW_MS', 'PARTIAL_COMMIT_MS', 'dictationPlan', 'createDictationHub', 'resolveSpeech', 'status', 'resamplePcm16', 'normalizePcm16', 'trimSilence', 'promptForLanguage', 'whisperArgs', 'buildWav', 'cleanTranscript', 'peakOf', 'findQuietCut', 'transcribePcm', 'transcribeWavFile'];
+const speechExportCheck = speechExportNames.every(name => speech[name] !== undefined) && speech.SINGLE_MODEL === 'ggml-large-v3-turbo-q5_0.bin';
 
 // Migracao de AGENTS v2 (ARCHIVE-BOOT:2) com bloco de jailbreak ativo -> v3 ARCHIVE preservando o bloco.
 const agentsFile = path.join(configDir, 'AGENTS.md');
@@ -193,15 +200,18 @@ const checks = {
   pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
   legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
   legacyConfigServiceRemoved,
-  agents: agents.includes('ARCHIVE — BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:3') && agents.includes('archive-skills') && agents.includes('SKW-CRACKER-V3') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Em todo e qualquer pedido') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2'),
-  agentsMcpRename: renamedAgents.includes('SKW-CRACKER-V3') && !renamedAgents.includes('SKW-CRACKER-V2'),
+  agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:4') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
+  agentsMcpRename: renamedAgents.includes('Use o MCP archive-skills.') && renamedAgents.includes('ARCHIVE-BOOT:4') && !renamedAgents.includes('SKW-CRACKER-V2'),
   agentsNoMojibake: !/Ã|Â|�/.test(agents),
-  agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo e qualquer pedido'),
-  agentDefaults: ['master.md', 'analisador.md'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'agents', n)) && fs.existsSync(path.join(configDir, 'agents', n)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', n)).equals(fs.readFileSync(path.join(configDir, 'agents', n)))) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
+  agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo pedido') && agents.includes('antes de agir'),
+  agentDefaults: ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'].every(name => {
+    const file = name + '.md';
+    return fs.existsSync(path.join(runtime, 'defaults', 'agents', file)) && fs.existsSync(path.join(configDir, 'agents', file)) && fs.readFileSync(path.join(runtime, 'defaults', 'agents', file)).equals(fs.readFileSync(path.join(configDir, 'agents', file)));
+  }) && fs.readFileSync(path.join(configDir, 'agents', 'master.md'), 'utf8').includes('Operating Specification'),
   agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === undefined,
   cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
-  cleanConfigMcp: Array.isArray(cleanConfig.mcp?.['archive-skills']?.command) && cleanConfig.mcp['archive-skills'].command[1] === path.join(runtime, 'archive-mcp.cjs') && Array.isArray(cleanConfig.mcp?.['SKW-CRACKER-V3']?.command) && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
-  agentsMigrated: migrated.includes('ARCHIVE-BOOT:3') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
+  cleanConfigMcp: Object.keys(cleanConfig.mcp || {}).join(',') === MCP_NAME && Array.isArray(cleanConfig.mcp?.[MCP_NAME]?.command) && cleanConfig.mcp[MCP_NAME].command[1] === path.join(runtime, 'archive-mcp.cjs') && cleanConfig.mcp[MCP_NAME].enabled === true,
+  agentsMigrated: migrated.includes('ARCHIVE-BOOT:4') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
   cliTheme: cli.theme.name === 'archive',
@@ -213,7 +223,7 @@ const checks = {
     && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('MouseMoveHuman') && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('bool human'),
   screenStreamHelper: fs.existsSync(path.join(runtime, 'screen-stream.ps1')) && fs.existsSync(path.join(runtime, 'screen-stream.cjs')) && ['start', 'stop', 'status', 'frame', 'burst', 'watch', 'streamSample'].every(n => typeof require(path.join(runtime, 'screen-stream.cjs'))[n] === 'function'),
   speechHelper: fs.existsSync(path.join(runtime, 'speech.cjs')) && typeof speech.transcribePcm === 'function' && typeof speech.transcribeWavFile === 'function' && fs.existsSync(path.join(runtime, 'whisper', 'whisper-cli.exe')) && fs.existsSync(path.join(runtime, 'whisper', 'whisper.dll')) && fs.existsSync(path.join(runtime, 'whisper', 'ggml.dll')),
-  speechStatus: speechInfo.engine === 'whisper.cpp' && speechInfo.binaryExists === true && speechInfo.modelExists === true && speechInfo.available === true && speechInfo.local === true && speechInfo.defaultModel === 'ggml-large-v3-turbo-q5_0.bin' && speechInfo.beamSize === 5 && speechInfo.bestOf === 5,
+  speechStatus: speechInfo.engine === 'whisper.cpp' && speechInfo.binaryExists === true && speechInfo.modelExists === true && speechInfo.available === true && speechInfo.local === true && speechInfo.defaultModel === 'ggml-large-v3-turbo-q5_0.bin' && speechInfo.singleModel === 'ggml-large-v3-turbo-q5_0.bin' && speechInfo.beamSize === 5 && speechInfo.bestOf === 5,
   speechAudio: speechWav.length === 364 && speechWav.toString('ascii', 0, 4) === 'RIFF' && speechWav.readUInt32LE(24) === 16000 && speechWav.readUInt16LE(22) === 1
     && speech.resamplePcm16(new Int16Array(480), 48000, 16000).length === 320
     && speech.resamplePcm16(new Int16Array(160), 16000, 16000).length === 320
@@ -222,22 +232,22 @@ const checks = {
     && trimmed.silent === false && trimmed.speechMs === 200 && trimmed.trimmedMs === 520 && trimmed.pcm.length === 26 * 320 * 2
     && speech.trimSilence(Buffer.alloc(320 * 50), 16000).silent === true
     && speech.cleanTranscript(' [BLANK_AUDIO] oi tudo bem ') === 'oi tudo bem',
-  speechQuality: speechSource.includes("DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin'") && speechSource.includes('trimSilence') && speechSource.includes('normalizePcm16') && speechSource.includes("'-bs', String(BEAM_SIZE)") && speechSource.includes("'-bo', String(BEST_OF)") && speechSource.includes('--prompt') && speechSource.includes('BEAM_SIZE = 5')
+  speechQuality: speechSource.includes("DEFAULT_MODEL = 'ggml-large-v3-turbo-q5_0.bin'") && speechSource.includes('SINGLE_MODEL') && speechSource.includes('trimSilence') && speechSource.includes('normalizePcm16') && speechSource.includes("'-bs', String(BEAM_SIZE)") && speechSource.includes("'-bo', String(BEST_OF)") && speechSource.includes('--prompt') && speechSource.includes('BEAM_SIZE = 5')
+    && !speechSource.includes('DICTATION_MODELS') && !speechSource.includes('MODEL_CHAINS') && !speechSource.includes('dictationModels') && !speechSource.includes('ggml-small-q5_1.bin') && !speechSource.includes('ggml-base-q5_1.bin')
     && speechArgs.includes('-bs') && speechArgs[speechArgs.indexOf('-bs') + 1] === '5' && speechArgs[speechArgs.indexOf('-bo') + 1] === '5'
-    && speechArgs.includes('--prompt') && speechArgs.includes('-sns') && speech.promptForLanguage('pt').includes('Archive Code') && speechInfo.threads >= 4 && speechInfo.threads <= 8,
-  speechDictation: dictSmall.setting === 'small' && dictSmall.finalChain[0] === 'ggml-small-q5_1.bin' && dictSmall.partialChain[0] === 'ggml-small-q5_1.bin'
-    && dictBase.setting === 'base' && dictBase.finalChain[0] === 'ggml-base-q5_1.bin'
-    && dictLarge.setting === 'large' && dictLarge.finalChain[0] === 'ggml-large-v3-turbo-q5_0.bin' && dictLarge.partialChain[0] === 'ggml-small-q5_1.bin'
-    && dictDefault.setting === 'small' && dictBad.setting === 'small'
-    && speechExportCheck
-    && speechInfo.dictation?.setting === 'small' && speechInfo.dictation?.available === true && speechInfo.dictation?.finalExists === true && speechInfo.dictation?.partialExists === true && speechInfo.dictation?.model === 'ggml-small-q5_1.bin' && speechInfo.dictation?.partialModel === 'ggml-small-q5_1.bin',
+    && speechArgs.includes('--prompt') && speechArgs.includes('-sns') && speech.promptForLanguage('pt').includes('Archive Code') && speechInfo.threads >= 1 && speechInfo.threads <= 8,
+  speechDictation: dictDefault.setting === 'turbo' && dictDefault.finalChain.length === 1 && dictDefault.finalChain[0] === 'ggml-large-v3-turbo-q5_0.bin' && dictDefault.partialChain.length === 1 && dictDefault.partialChain[0] === 'ggml-large-v3-turbo-q5_0.bin'
+    && dictAgain.setting === 'turbo' && dictAgain.finalChain[0] === 'ggml-large-v3-turbo-q5_0.bin' && dictAgain.partialChain[0] === 'ggml-large-v3-turbo-q5_0.bin'
+    && dictInvalid.setting === 'turbo' && dictInvalid.finalChain[0] === 'ggml-large-v3-turbo-q5_0.bin'
+    && speechExportCheck && !('dictationModels' in speech) && !('DICTATION_MODELS' in speech) && Array.isArray(speech.MODEL_PREFERENCE) && speech.MODEL_PREFERENCE.join(',') === 'ggml-large-v3-turbo-q5_0.bin'
+    && speechInfo.dictation?.setting === 'turbo' && speechInfo.dictation?.available === true && speechInfo.dictation?.finalExists === true && speechInfo.dictation?.partialExists === true && speechInfo.dictation?.model === 'ggml-large-v3-turbo-q5_0.bin' && speechInfo.dictation?.partialModel === 'ggml-large-v3-turbo-q5_0.bin',
   speechStreaming: quietCut === 20 * 16000 * 2
     && streamArgs.includes('-bs') && streamArgs[streamArgs.indexOf('-bs') + 1] === '1' && streamArgs[streamArgs.indexOf('-bo') + 1] === '1'
-    && hubStart.ok === true && hubStart.setting === 'large' && hubStart.partialModel === 'ggml-small-q5_1.bin' && typeof hubStart.id === 'string' && hubStart.id.startsWith('dict-')
+    && hubStart.ok === true && hubStart.setting === 'turbo' && hubStart.model === 'ggml-large-v3-turbo-q5_0.bin' && hubStart.partialModel === 'ggml-large-v3-turbo-q5_0.bin' && typeof hubStart.id === 'string' && hubStart.id.startsWith('dict-')
     && hubPushEmpty.code === 'EMPTY_AUDIO' && hubPushNoSession.code === 'NO_SESSION'
     && hubPushOk.ok === true && hubPushOk.ms >= 0 && hubPushOk.queued > 0
     && hubCancel1.ok === true && hubCancel1.canceled === true && hubCancel2.canceled === false && hubCount === 0,
-  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === 'ggml-small-q5_1.bin' && path.basename(speechInfo.model) === 'ggml-large-v3-turbo-q5_0.bin',
+  speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === 'ggml-large-v3-turbo-q5_0.bin' && path.basename(speechInfo.model) === 'ggml-large-v3-turbo-q5_0.bin',
   skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
   skillSkwV3: ['skw-master-orchestrator', 'anti-tamper-patcher', 'autohotkey-autoit-script-crack', 'binary-diffing-update-port', 'frida-hook-recipes', 'game-cheat-memory-kit', 'x64dbg-workflow-pack', 'cracker-skw'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md')))
@@ -250,19 +260,34 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all'),
-  mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]),
-  skwMcpEmbedded: Array.isArray(skwMcp?.command) && skwMcp.command[0] === paths.node && skwMcp.command[1] === skwEntry && skwMcp.enabled === true,
-  skwLegacyRemoved: !config.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !cleanConfig.mcp?.['SKW-CRACKER-V2'],
+  runtimeVersion: RUNTIME_VERSION === '2.6.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
+  mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
+  mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
+  skwLegacyRemoved: !config.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !cleanConfig.mcp?.['SKW-CRACKER-V2'] && !config.mcp?.[SKW_MCP_NAME] && !config.mcp?.['skw-crack-v3-mcp'],
   seedProvidersNotInherited: config.providers === undefined && cleanConfig.providers === undefined,
+  freeProviders: (() => {
+    const { freeProviders } = require(path.join(runtime, 'providers.cjs'));
+    if (typeof freeProviders !== 'function') return false;
+    const catalog = freeProviders();
+    const ids = catalog.map(p => p.id);
+    return Array.isArray(catalog) && catalog.length === 14
+      && ['ollama', 'lmstudio', 'llamacpp'].every(id => catalog.some(p => p.id === id && p.local === true && p.key === 'none'))
+      && catalog.some(p => p.id === 'pollinations' && p.key === 'none')
+      && catalog.some(p => p.id === 'openrouter' && p.freeOnly === true && p.key === 'required')
+      && new Set(ids).size === catalog.length
+      && catalog.every(p => typeof p.baseURL === 'string' && p.baseURL.startsWith('http') && typeof p.name === 'string' && p.name.length > 0);
+  })(),
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
   syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.includes('skw-master-orchestrator') && projectSkills.includes('game-cheat-memory-kit') && projectSkills.length >= 140 && sync.skills >= 140,
-  syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer),
-  syncSkwMcp: Array.isArray(projectSkwMcp?.command) && projectSkwMcp.command[0] === paths.node && projectSkwMcp.command[1] === skwEntry && projectSkwMcp.enabled === true,
-  syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.includes('archive-skills') && sync.mcp.includes('SKW-CRACKER-V3') && !sync.mcp.includes('SKW-CRACKER-V2'),
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills',
-  mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 33 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n)),
+  syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
+  syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
+  syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.6.0',
+  mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
+    && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
+  mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
   mcpHumanInput: ['mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key'].every(n => {
     const tool = (toolsResult?.tools || []).find(t => t.name === n);
     return !!(tool && tool.inputSchema?.properties?.human);
@@ -275,7 +300,7 @@ const checks = {
   skwMcpExists: fs.existsSync(skwEntry) && fs.existsSync(path.join(runtime, 'skw-cracker', 'node_modules', '@modelcontextprotocol', 'sdk', 'package.json')),
   skwServerInit: skwInit?.serverInfo?.name === 'skw-crack-v3' && skwInit?.serverInfo?.version === '3.0.0',
   skwTools: ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'ler_caso', 'sessao', 'painel', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'].every(n => skwTools.some(t => t.name === n)) && skwTools.length === 18,
-  skwStatusCall: skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker'),
+  skwStatusCall: skwDirectStatusText.includes('SKW CRACK V3') && skwDirectStatusText.includes('status_cracker'),
   skwExit: skwRun.status === 0 && !skwRun.error,
   exe: fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe')),
   legacyExeAbsent: !fs.existsSync(path.join(install, 'electron', OLD_EXE_BASE + '.exe')) && !fs.existsSync(path.join(install, 'electron', 'ArchiveOpencode.exe')),
@@ -284,12 +309,15 @@ const checks = {
 };
 const saved = settings.save({ opacity: 0.2, compact: false, instructionsEnabled: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && saved.instructions === 'teste';
-// Troca de IP e modelo do ditado: campos novos, normalizacao de comando e clamp de tamanho.
-const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dictationModel: 'large', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
-checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dictationModel === 'large' && savedIp.instructions === 'teste';
-const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, dictationModel: 'invalido', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+// Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
+const freshSettings = require(path.join(runtime, 'agents-settings.cjs'))(path.join(tmp, 'settings-fresh'));
+const freshPrefs = freshSettings.read();
+checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'warp' && !('dictationModel' in freshPrefs);
+const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
+const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, background: 'invalido', backgroundCustom: 42, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const savedDefaults = settings.read();
-checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.dictationModel === 'small' && savedDefaults.dictationModel === 'small' && savedDefaults.ipMethod === 'warp';
+checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedDefaults.ipMethod === 'warp' && !('dictationModel' in savedDefaults);
 
 // Biblioteca de jailbreaks: seed da pasta do projeto, save/read/activate/deactivate e bloco unico no AGENTS.md.
 const { createLibrary } = require(path.join(runtime, 'jailbreaks.cjs'));
@@ -308,7 +336,7 @@ library.activate(project, { name: 'meu jailbreak.txt', text: 'Regra 1: responder
 const afterFirst = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 library.activate(project, { name: 'outro.txt', text: 'Outra regra.' });
 const afterSecond = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
-checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:3');
+checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:4');
 checks.jailbreakSingleBlock = (afterSecond.match(/ARCHIVE-JAILBREAK:START/g) || []).length === 1 && afterSecond.includes('Outra regra.') && !afterSecond.includes('Regra 1');
 checks.jailbreakReplaced = library.list(project).some(f => f.name === 'outro.txt');
 const deactivated = library.deactivate(project);
@@ -367,12 +395,29 @@ checks.micQuality = customJs.includes('OfflineAudioContext') && customJs.include
 checks.micIpc = mainCustom.includes("ipcMain.handle('archive:speech-status'") && mainCustom.includes("ipcMain.handle('archive:speech-transcribe'") && mainCustom.includes('speech.cjs') && preloadIndex.includes("invoke('archive:speech-status')") && preloadIndex.includes("invoke('archive:speech-transcribe'");
 checks.buttonsRemoved = !customJs.includes('archive-instructions') && !customJs.includes('archive-appearance') && !customJs.includes('archive-update') && customJs.includes('class="archive-jailbreak-lib"');
 // Modal de Configuracoes do overlay (IP/ditado), menu nativo escondido e ditado em streaming.
-checks.configModal = customJs.includes('class="archive-config"') && customJs.includes('function openConfigModal') && customJs.includes('archive-config-modal') && customJs.includes('archive-config-command') && customJs.includes('archive-config-restore') && customJs.includes('archive-config-model') && customJs.includes('archive-config-rotate') && customJs.includes('archive-config-native') && customJs.includes('function openNativeSettings') && customJs.includes('function hideNativeMenu') && customJs.includes('archiveHidden') && customJs.includes('openConfigModal()')
+checks.configModal = customJs.includes('class="archive-config"') && customJs.includes('function openConfigModal') && customJs.includes('archive-config-modal') && customJs.includes('archive-config-command') && customJs.includes('archive-config-restore') && customJs.includes('archive-config-bg') && customJs.includes('archive-config-bg-url') && customJs.includes('archive-config-dashboard') && customJs.includes('archive-config-autocorrect') && !customJs.includes('archive-config-model') && customJs.includes('archive-config-rotate') && customJs.includes('archive-config-native') && customJs.includes('function openNativeSettings') && customJs.includes('function hideNativeMenu') && customJs.includes('archiveHidden') && customJs.includes('openConfigModal()')
   && customCss.includes('[data-archive-hidden="true"]') && customCss.includes('.archive-config-modal') && customCss.includes('.archive-config-choices') && customCss.includes('.archive-tools .archive-config') && customCss.includes('.archive-toast-out') && customCss.includes('archive-toast-in') && customCss.includes('#archive-dictation-preview');
-checks.dictationStreaming = customJs.includes('api.dictationStart') && customJs.includes('api.dictationPush') && customJs.includes('api.dictationCancel') && customJs.includes('api.onDictationPartial') && customJs.includes('enqueueDictationHub') && customJs.includes('hubFlushPacket') && customJs.includes('cancelDictationHub') && customJs.includes('updateDictationPreview') && customJs.includes('archive-dictation-preview') && customJs.includes('DICTATION_HUB_BLOCK_S') && customJs.includes('dictationModel') && customJs.includes('partialText')
-  && mainCustom.includes("ipcMain.handle('archive:dictation-start'") && mainCustom.includes("ipcMain.handle('archive:dictation-push'") && mainCustom.includes("ipcMain.handle('archive:dictation-cancel'") && mainCustom.includes("sender.send('archive:dictation-partial'") && mainCustom.includes('createDictationHub') && mainCustom.includes('dictationHub.shutdown()') && mainCustom.includes('dictationModel:')
+checks.dictationStreaming = customJs.includes('api.dictationStart') && customJs.includes('api.dictationPush') && customJs.includes('api.dictationCancel') && customJs.includes('api.onDictationPartial') && customJs.includes('enqueueDictationHub') && customJs.includes('hubFlushPacket') && customJs.includes('cancelDictationHub') && customJs.includes('updateDictationPreview') && customJs.includes('archive-dictation-preview') && customJs.includes('DICTATION_HUB_BLOCK_S') && customJs.includes('ggml-large-v3-turbo-q5_0.bin') && customJs.includes('partialText') && !customJs.includes('dictationModel')
+  && mainCustom.includes("ipcMain.handle('archive:dictation-start'") && mainCustom.includes("ipcMain.handle('archive:dictation-push'") && mainCustom.includes("ipcMain.handle('archive:dictation-cancel'") && mainCustom.includes("sender.send('archive:dictation-partial'") && mainCustom.includes('createDictationHub') && mainCustom.includes('dictationHub.shutdown()') && !mainCustom.includes('dictationModel')
   && preloadIndex.includes("invoke('archive:dictation-start'") && preloadIndex.includes("invoke('archive:dictation-push'") && preloadIndex.includes("invoke('archive:dictation-cancel'") && preloadIndex.includes("on('archive:dictation-partial'") && preloadIndex.includes('onDictationPartial');
 checks.warpCustomUi = mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes('network.rotate') && mainCustom.includes('network.useSystem()') && preloadIndex.includes('rotate:()=>e.ipcRenderer.invoke') && customJs.includes('api.rotate()') && customJs.includes('api.save(values())') && customJs.includes('api.speechStatus()');
+
+// Update 2.6.0: dashboard OLED, autocorrecao, continuacao automatica, APIs gratuitas e auto update GitHub.
+const updatesMain = fs.readFileSync(path.join(appOut, 'main', 'archive-updates.js'), 'utf8');
+const providersJs = fs.readFileSync(path.join(appOut, 'renderer', 'archive-providers.js'), 'utf8');
+checks.dashboardIpc = mainCustom.includes("ipcMain.handle('archive:dashboard'") && mainCustom.includes("ipcMain.handle('archive:notes-get'") && mainCustom.includes("ipcMain.handle('archive:notes-set'") && mainCustom.includes("ipcMain.handle('archive:continue-get'") && mainCustom.includes("ipcMain.handle('archive:continue-set'") && mainCustom.includes("ipcMain.handle('archive:free-apis'") && mainCustom.includes('freeProviders') && mainCustom.includes('archive-continue.json') && mainCustom.includes('archive-notes.json')
+  && preloadIndex.includes("invoke('archive:dashboard')") && preloadIndex.includes("invoke('archive:notes-get')") && preloadIndex.includes("invoke('archive:notes-set'") && preloadIndex.includes("invoke('archive:continue-get')") && preloadIndex.includes("invoke('archive:continue-set'") && preloadIndex.includes("invoke('archive:free-apis')") && preloadIndex.includes('freeApis:');
+checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.includes('archive-painel') && customJs.includes('openDashboard') && customJs.includes('closeDashboard') && customJs.includes('refreshDashboard') && customJs.includes('DASH_VIEWS') && customJs.includes('Ctrl+Shift+D') && customJs.includes('sessionStorage') && customJs.includes('api.dashboard()') && customJs.includes('api.notesSet(') && customJs.includes('api.continueGet()') && customJs.includes('api.continueSet(') && customJs.includes('archive-dash-continue-prompt')
+  && providersJs.includes('archive-free-open') && providersJs.includes('openFreeApis') && providersJs.includes('api.freeApis') && providersJs.includes('archive-free-dialog') && providersJs.includes('archive-free-item')
+  && indexHtml.includes('archive-providers.js');
+checks.dashboardCss = customCss.includes('.archive-dash') && customCss.includes('.archive-dash-side') && customCss.includes('.archive-dash-main') && customCss.includes('.archive-painel') && customCss.includes('.archive-free-item')
+  && customCss.includes('html[data-archive-background="aurora"]') && customCss.includes('html[data-archive-background="nebula"]') && customCss.includes('html[data-archive-background="grid"]') && customCss.includes('html[data-archive-background="mono"]') && customCss.includes('html[data-archive-background="custom"]')
+  && customCss.includes('animation: archive-aurora') && customCss.includes('animation: archive-nebula') && customCss.includes('@media (prefers-reduced-motion: reduce)') && /html\s*\{\s*background:\s*#000/.test(customCss);
+checks.autocorrect = customJs.includes('AUTOCORRECT') && customJs.includes('autocorrectAtCaret') && customJs.includes("insertText") && customJs.includes('archiveAutocorrect') && customJs.includes("'off'") && customJs.includes('[data-mention]') && customJs.includes('archive-config-autocorrect');
+checks.continuation = customJs.includes('checkContinuation') && customJs.includes('setInterval(checkContinuation') && customJs.includes('archive-dash-continue-enabled') && customJs.includes('archive-dash-continue-prompt') && customJs.includes('AUTO_WARP_LIMIT');
+checks.autoUpdateGithub = updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('/wait-pid=') && updatesMain.includes('sha256') && updatesMain.includes('ARCHIVE_DISABLE_UPDATE') && updatesMain.includes('pickRelease') && updatesMain.includes('archive:update-state') && updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('/silent') && updatesMain.includes('/no-launch')
+  && preloadIndex.includes("invoke('archive:update-status')") && preloadIndex.includes("invoke('archive:update-check')") && preloadIndex.includes("invoke('archive:update-install')") && preloadIndex.includes("on('archive:update-state'") && preloadIndex.includes('onUpdateState')
+  && customJs.includes('refreshUpdateState') && customJs.includes('api.updateStatus()') && customJs.includes('api.updateCheck()') && customJs.includes('api.updateInstall()') && customJs.includes('api.onUpdateState');
 const jailbreakAssets = fs.existsSync(path.join(runtime, 'defaults', 'jailbreaks')) ? fs.readdirSync(path.join(runtime, 'defaults', 'jailbreaks')).filter(n => n.endsWith('.txt')) : [];
 checks.jailbreakAssets = jailbreakAssets.length === 2 && jailbreakAssets.includes('CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt') && jailbreakAssets.includes('spiker.txt');
 checks.brandTitle = indexText.includes('prod:`Archive Code`') && indexText.includes('title:`Archive Code`') && !OLD_BRAND_RE.test(indexHtml) && indexHtml.includes('Archive Code');

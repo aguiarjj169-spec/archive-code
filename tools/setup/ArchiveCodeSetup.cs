@@ -1,6 +1,6 @@
 // Archive Code Setup - instalador do Archive Code (OpenCode modificado + Auto WARP).
 // Compilado por tools/build-setup.cjs com o csc.exe do .NET Framework 4.x (C# 5).
-// Uso: ArchiveCode-Setup.exe [/dir=<pasta>] [/silent] [/no-shortcuts] [/no-warp] [/no-launch] [/log=<arquivo>]
+// Uso: ArchiveCode-Setup.exe [/dir=<pasta>] [/silent] [/no-shortcuts] [/no-warp] [/no-launch] [/wait-pid=<pid>] [/log=<arquivo>]
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,9 +19,9 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Archive Code")]
 [assembly: AssemblyDescription("Instalador do Archive Code: OpenCode modificado + Auto WARP")]
 [assembly: AssemblyCompany("Archive Code")]
-[assembly: AssemblyVersion("2.5.4.0")]
-[assembly: AssemblyFileVersion("2.5.4.0")]
-[assembly: AssemblyInformationalVersion("2.5.4")]
+[assembly: AssemblyVersion("2.6.0.0")]
+[assembly: AssemblyFileVersion("2.6.0.0")]
+[assembly: AssemblyInformationalVersion("2.6.0")]
 
 namespace ArchiveSetup
 {
@@ -33,11 +33,12 @@ namespace ArchiveSetup
         public bool NoWarp;
         public bool NoLaunch;
         public string LogFile;
+        public int WaitPid;
     }
 
     internal static class Program
     {
-        public const string Version = "2.5.4";
+        public const string Version = "2.6.0";
         public const string ResourceName = "payload.zip";
         public const string WarpMsiUrl = "https://1111-releases.cloudflareclient.com/windows/Cloudflare_WARP_Release-x64.msi";
 
@@ -100,6 +101,12 @@ namespace ArchiveSetup
                 else if (a.StartsWith("/dir=", StringComparison.OrdinalIgnoreCase)) o.InstallDir = a.Substring(5).Trim('"');
                 else if (a.StartsWith("--dir=", StringComparison.OrdinalIgnoreCase)) o.InstallDir = a.Substring(6).Trim('"');
                 else if (a.StartsWith("/log=", StringComparison.OrdinalIgnoreCase)) o.LogFile = a.Substring(5).Trim('"');
+                else if (a.StartsWith("/wait-pid=", StringComparison.OrdinalIgnoreCase))
+                {
+                    int pid;
+                    if (!int.TryParse(a.Substring(10).Trim('"'), out pid) || pid <= 0) throw new ArgumentException("pid invalido em " + raw);
+                    o.WaitPid = pid;
+                }
                 else throw new ArgumentException("argumento desconhecido: " + raw);
             }
             if (string.IsNullOrWhiteSpace(o.InstallDir)) throw new ArgumentException("diretorio de instalacao vazio");
@@ -133,6 +140,24 @@ namespace ArchiveSetup
             "runtime\\plugins\\archive-agents-control.js",
             "runtime\\defaults\\agents\\master.md",
             "runtime\\defaults\\agents\\analisador.md",
+            "runtime\\defaults\\agents\\roteirista.md",
+            "runtime\\defaults\\agents\\pesquisador.md",
+            "runtime\\defaults\\agents\\diretor-criativo.md",
+            "runtime\\defaults\\agents\\storyboard.md",
+            "runtime\\defaults\\agents\\prompt-visual.md",
+            "runtime\\defaults\\agents\\gerador-imagens.md",
+            "runtime\\defaults\\agents\\animador.md",
+            "runtime\\defaults\\agents\\locutor.md",
+            "runtime\\defaults\\agents\\trilha-sonora.md",
+            "runtime\\defaults\\agents\\editor-video.md",
+            "runtime\\defaults\\agents\\legendas.md",
+            "runtime\\defaults\\agents\\renderizador.md",
+            "runtime\\defaults\\agents\\publicador.md",
+            "runtime\\defaults\\agents\\programador.md",
+            "runtime\\defaults\\agents\\designer-ui.md",
+            "runtime\\defaults\\agents\\redator.md",
+            "runtime\\defaults\\agents\\revisor.md",
+            "runtime\\defaults\\agents\\seguranca-re.md",
             "runtime\\defaults\\skills\\computer-use\\SKILL.md",
             "uninstall.exe"
         };
@@ -175,6 +200,7 @@ namespace ArchiveSetup
                     }
 
                     progress(-1, "Preparando " + installDir + "...");
+                    WaitForPid(options.WaitPid, progress);
                     StopRunning(installDir, progress);
                     progress(0, "Extraindo " + fileCount + " arquivos (" + Mb(total) + ")...");
 
@@ -259,6 +285,25 @@ namespace ArchiveSetup
                 Program.LogLine(options.LogFile, "versoes=" + Program.Version);
                 Program.LogLine(options.LogFile, "notas=" + string.Join(" | ", notes.ToArray()));
             }
+        }
+
+        // O atualizador automatico inicia o instalador com /wait-pid=<pid do app>; espera o app
+        // fechar sozinho antes de encerrar qualquer processo remanescente da instalacao.
+        private static void WaitForPid(int pid, Action<int, string> progress)
+        {
+            if (pid <= 0) return;
+            try
+            {
+                Process p = Process.GetProcessById(pid);
+                progress(-1, "Aguardando o Archive Code fechar para atualizar...");
+                if (!p.WaitForExit(20000))
+                {
+                    try { p.Kill(); p.WaitForExit(5000); } catch { }
+                }
+                p.Dispose();
+                System.Threading.Thread.Sleep(700);
+            }
+            catch { }
         }
 
         private static void StopRunning(string installDir, Action<int, string> progress)

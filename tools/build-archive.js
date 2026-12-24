@@ -84,14 +84,23 @@ function runPowerShell(script, args = [], optional = false) {
   return true;
 }
 
-// ---------- 1. Validacao e restauracao do pristine ----------
-if (!fs.existsSync(path.join(pristine, 'main', 'index.js'))) fail('pristine nao encontrado em ' + pristine);
-if (!fs.existsSync(path.join(install, 'electron', 'resources', 'opencode-cli.exe'))) fail('instalacao invalida: ' + install);
-log('pristine:', pristine);
+// ---------- 1. Validacao e base do out ----------
+// O build e idempotente: com pristine disponivel, restaura do zero; sem pristine, reaproveita
+// o out ja existente na instalacao (rebrand e patches ja aplicados viram no-op nas ancoras).
+const pristineReady = fs.existsSync(path.join(pristine, 'main', 'index.js'));
+const outReady = fs.existsSync(path.join(outDir, 'main', 'index.js'));
+if (!fs.existsSync(path.join(install, 'electron', 'resources', 'opencode-cli.exe')) && !fs.existsSync(path.join(install, 'electron', 'ArchiveCode.exe'))) fail('instalacao invalida: ' + install);
 log('destino :', outDir);
-removeIfExists(outDir);
-fs.cpSync(pristine, outDir, { recursive: true });
-log('out restaurado do pristine');
+if (pristineReady) {
+  log('pristine:', pristine);
+  removeIfExists(outDir);
+  fs.cpSync(pristine, outDir, { recursive: true });
+  log('out restaurado do pristine');
+} else if (outReady) {
+  log('modo idempotente: reutilizando out existente (pristine ausente em', pristine + ')');
+} else {
+  fail('pristine nao encontrado em ' + pristine + ' e out inexistente em ' + outDir);
+}
 
 // ---------- 2. Rebrand ----------
 const SERVICE_PLACEHOLDER = '\u0000ARCHIVE_SERVICE_FILE\u0000';
@@ -137,36 +146,47 @@ log('rebrand concluido:', filesVisited, 'arquivos lidos,', filesChanged, 'altera
 // O titulo da janela (<Title> do solid-meta), o cabecalho do menu do app e os titulos
 // dinamicos (`<...> · Archive`) usam o nome completo Archive Code.
 let brandFiles = 0;
-let brandProductTitles = 0;
-let brandDotTitles = 0;
+let brandApplied = 0;
+const brandTargets = [
+  ['I(zK,{children:`Archive`})', 'I(zK,{children:`Archive Code`})'],
+  ['desktop-app-menu-heading`,children:`Archive`', 'desktop-app-menu-heading`,children:`Archive Code`']
+];
 for (const file of walk(outDir)) {
   if (!textExt.test(file)) continue;
   const text = fs.readFileSync(file, 'utf8');
   if (!text.includes('Archive')) continue;
   let next = text;
-  for (const [from, to] of [
-    ['I(zK,{children:`Archive`})', 'I(zK,{children:`Archive Code`})'],
-    ['desktop-app-menu-heading`,children:`Archive`', 'desktop-app-menu-heading`,children:`Archive Code`']
-  ]) {
+  for (const [from, to] of brandTargets) {
     const parts = next.split(from);
-    brandProductTitles += parts.length - 1;
+    brandApplied += parts.length - 1;
     next = parts.join(to);
   }
   const dotParts = next.split(' · Archive`');
-  brandDotTitles += dotParts.length - 1;
+  brandApplied += dotParts.length - 1;
   next = dotParts.join(' · Archive Code`');
   if (next !== text) { fs.writeFileSync(file, next); brandFiles++; }
 }
-if (brandProductTitles !== 2) fail('marcas de titulo/menu do produto encontradas ' + brandProductTitles + ' vezes (esperado 2)');
-if (brandDotTitles !== 2) fail('titulos dinamicos · Archive encontrados ' + brandDotTitles + ' vezes (esperado 2)');
-log('marca de exibicao aplicada em', brandFiles, 'arquivos (titulo/menu/janela: Archive Code)');
+// Idempotencia: numa rebuild o texto ja esta na forma final; confere a forma final no out inteiro.
+let finalProductTitles = 0;
+let finalDotTitles = 0;
+for (const file of walk(outDir)) {
+  if (!textExt.test(file)) continue;
+  const text = fs.readFileSync(file, 'utf8');
+  for (const [, to] of brandTargets) finalProductTitles += text.split(to).length - 1;
+  finalDotTitles += text.split(' · Archive Code`').length - 1;
+}
+if (finalProductTitles !== 2) fail('marcas de titulo/menu do produto encontradas ' + finalProductTitles + ' vezes (esperado 2)');
+if (finalDotTitles !== 2) fail('titulos dinamicos · Archive Code encontrados ' + finalDotTitles + ' vezes (esperado 2)');
+log('marca de exibicao:', brandApplied, 'novas aplicacoes em', brandFiles, 'arquivos (titulo/menu/janela: Archive Code)');
 
 // ---------- 3. Patches pontuais ----------
 const indexPath = path.join(outDir, 'main', 'index.js');
 let index = fs.readFileSync(indexPath, 'utf8');
 const anchorA = 'function A(e){return!e.packaged||e.channel===`beta`}';
-if (!index.includes(anchorA)) fail('ancora A(e) nao encontrada em index.js');
-index = index.replace(anchorA, 'function A(e){return!e.packaged||e.channel===`beta`||process.env.ARCHIVE_DEBUG===`1`||!!process.env.OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT}');
+const patchedA = 'function A(e){return!e.packaged||e.channel===`beta`||process.env.ARCHIVE_DEBUG===`1`||!!process.env.OPENCODE_DESKTOP_REMOTE_DEBUGGING_PORT}';
+if (index.includes(patchedA)) log('index.js: patch ARCHIVE_DEBUG ja aplicado');
+else if (index.includes(anchorA)) index = index.replace(anchorA, patchedA);
+else fail('ancora A(e) nao encontrada em index.js');
 const importPatches = [
   ['./' + OLD_LOWER + '-env.js', './archive-env.js'],
   ['./' + OLD_LOWER + '-custom.js', './archive-custom.js'],
@@ -180,8 +200,8 @@ for (const [from, to] of importPatches) {
 if (index.includes(OLD_LOWER + '-')) fail('sobrou import do motor antigo em index.js');
 // Nome de exibicao do produto (identificadores ficam sem espaco).
 for (const [from, to] of [['prod:`Archive`', 'prod:`Archive Code`'], ['title:`Archive`', 'title:`Archive Code`']]) {
-  if (!index.includes(from)) fail('ancora de exibicao ausente em index.js: ' + from);
-  index = index.replace(from, to);
+  if (index.includes(from)) index = index.replace(from, to);
+  else if (!index.includes(to)) fail('ancora de exibicao ausente em index.js: ' + from);
 }
 fs.writeFileSync(indexPath, index);
 log('index.js patchado (debug + imports archive + titulo Archive Code)');
@@ -191,19 +211,30 @@ if (!desktopIndex) fail('chunk desktop-*.js nao encontrado');
 const desktopPath = path.join(outDir, 'main', desktopIndex);
 let desktop = fs.readFileSync(desktopPath, 'utf8');
 const xdgAnchor = 'delete process.env.XDG_STATE_HOME,';
-const xdgCount = desktop.split(xdgAnchor).length - 1;
-if (xdgCount !== 1) fail('ancora XDG_STATE_HOME encontrada ' + xdgCount + ' vezes em ' + desktopIndex);
-desktop = desktop.replace(xdgAnchor, xdgAnchor + 'globalThis.archivePaths&&(process.env.XDG_STATE_HOME=globalThis.archivePaths.state),');
+const xdgPatched = xdgAnchor + 'globalThis.archivePaths&&(process.env.XDG_STATE_HOME=globalThis.archivePaths.state),';
+if (desktop.includes(xdgPatched)) log(desktopIndex + ': patch XDG_STATE_HOME ja aplicado');
+else {
+  const xdgCount = desktop.split(xdgAnchor).length - 1;
+  if (xdgCount !== 1) fail('ancora XDG_STATE_HOME encontrada ' + xdgCount + ' vezes em ' + desktopIndex);
+  desktop = desktop.replace(xdgAnchor, xdgPatched);
+}
 // Fixa a porta do servico local do Archive (3088).
 const portAnchor = '...n.isolated?[`--hostname`,`0.0.0.0`,`--port`,`3084`]:[]';
 const portReplacement = '...n.isolated?[`--hostname`,`0.0.0.0`,`--port`,`3084`]:[`--port`,`3088`]';
-if (desktop.split(portAnchor).length - 1 !== 1) fail('ancora de porta do servico nao encontrada em ' + desktopIndex);
-desktop = desktop.replace(portAnchor, portReplacement);
+if (desktop.includes(portReplacement)) log(desktopIndex + ': patch de porta 3088 ja aplicado');
+else {
+  if (desktop.split(portAnchor).length - 1 !== 1) fail('ancora de porta do servico nao encontrada em ' + desktopIndex);
+  desktop = desktop.replace(portAnchor, portReplacement);
+}
 // Onboarding sem projeto padrao: mesmo com createDefaultProject=true na UI, o primeiro
 // uso nao cria pasta (Documents\<defaultProject>) nem registra projeto nenhum.
 const onboardingAnchor = 'AppFinishFirstLaunchOnboarding:({createDefaultProject:e})=>Kg(e).pipe(Mt)';
-if (desktop.split(onboardingAnchor).length - 1 !== 1) fail('ancora AppFinishFirstLaunchOnboarding ausente em ' + desktopIndex);
-desktop = desktop.replace(onboardingAnchor, 'AppFinishFirstLaunchOnboarding:()=>Kg(false).pipe(Mt)');
+const onboardingPatched = 'AppFinishFirstLaunchOnboarding:()=>Kg(false).pipe(Mt)';
+if (desktop.includes(onboardingPatched)) log(desktopIndex + ': onboarding sem projeto padrao ja aplicado');
+else {
+  if (desktop.split(onboardingAnchor).length - 1 !== 1) fail('ancora AppFinishFirstLaunchOnboarding ausente em ' + desktopIndex);
+  desktop = desktop.replace(onboardingAnchor, onboardingPatched);
+}
 fs.writeFileSync(desktopPath, desktop);
 log('patch XDG_STATE_HOME + porta 3088 + onboarding sem projeto padrao aplicados');
 
@@ -214,9 +245,12 @@ const rendererEntryName = 'main-BRR-kxQm.js';
 const rendererMainPath = path.join(outDir, 'renderer', 'assets', rendererEntryName);
 let rendererMain = fs.readFileSync(rendererMainPath, 'utf8');
 const projectStoreAnchor = 'project:{list(){return Object.values(c.project.info).filter(e=>e.time.archived===void 0).toSorted((e,t)=>t.time.active-e.time.active)},get(e){return c.project.info[e]},sync(){return v.run(`project`,async()=>{let e=await t().project.list();l(`project`,`info`,di(Object.fromEntries(e.map(e=>[e.id,e]))))})}';
-if (rendererMain.split(projectStoreAnchor).length - 1 !== 1) fail('ancora da store project ausente em ' + rendererEntryName);
-rendererMain = rendererMain.replace(projectStoreAnchor, 'project:{list(){return Object.values(c.project.info).filter(e=>e.time.archived===void 0&&!archiveHomeProject(e)).toSorted((e,t)=>t.time.active-e.time.active)},get(e){return c.project.info[e]},sync(){return v.run(`project`,async()=>{let e=(await t().project.list()).filter(e=>!archiveHomeProject(e));l(`project`,`info`,di(Object.fromEntries(e.map(e=>[e.id,e]))))})}');
+const projectStorePatched = 'project:{list(){return Object.values(c.project.info).filter(e=>e.time.archived===void 0&&!archiveHomeProject(e)).toSorted((e,t)=>t.time.active-e.time.active)},get(e){return c.project.info[e]},sync(){return v.run(`project`,async()=>{let e=(await t().project.list()).filter(e=>!archiveHomeProject(e));l(`project`,`info`,di(Object.fromEntries(e.map(e=>[e.id,e]))))})}';
 const homeHelper = '\nfunction archiveHomeProject(e){let t=String(e?.canonical??e?.worktree??\'\').replaceAll(\'\\\\\',\'/\').replace(/\\/+$/, \'\');return /^(?:\\/Users\\/[^/]+|\\/home\\/[^/]+|\\/root|[A-Za-z]:\\/Users\\/[^/]+)$/.test(t)}\n';
+if (rendererMain.includes(projectStorePatched)) log('renderer: filtro do projeto home ja aplicado');
+else if (rendererMain.split(projectStoreAnchor).length - 1 === 1 && !rendererMain.includes('archiveHomeProject(')) {
+  rendererMain = rendererMain.replace(projectStoreAnchor, projectStorePatched);
+} else fail('ancora da store project ausente em ' + rendererEntryName);
 if (!rendererMain.includes('function archiveHomeProject(')) rendererMain += homeHelper;
 fs.writeFileSync(rendererMainPath, rendererMain);
 log('renderer: projeto home filtrado da store de projetos');
@@ -264,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.5.4';
+appPkg.version = '2.6.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -317,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.5.4',
+  version: '2.6.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -374,8 +408,28 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("SKW_MCP_NAME = 'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'")) fail('paths.cjs sem registro do SKW-CRACKER-V3 ou sem limpeza do SKW-CRACKER-V2 legado');
-if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes("SKW_MCP_NAME = 'SKW-CRACKER-V3'")) fail('archive-skills.cjs sem SKW_MCP_NAME V3');
+if (!pathsFinal.includes("const VERSION = '2.6.0'") || !pathsFinal.includes("ARCHIVE-BOOT:4") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.6.0, boot v4 ou limpeza dos MCPs SKW legados');
+}
+if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
+const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
+if (!skillsModuleFinal.includes("const PROJECT_MCP_NAME = 'archive-skills'") || !skillsModuleFinal.includes('projectMcpConfig()') || !skillsModuleFinal.includes('archive-mcp.cjs')) fail('archive-skills.cjs sem MCP unico archive-skills');
+const agentsDefaultsDir = path.join(runtimeDst, 'defaults', 'agents');
+for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re']) {
+  if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
+}
+const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:4') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa')) {
+  fail('AGENTS.md padrao sem boot v4, MCP unico, skw_crackear ou agentes por etapa');
+}
+const mcpProxyFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
+if (!mcpProxyFinal.includes('skwStart') || !mcpProxyFinal.includes('skwCall') || !mcpProxyFinal.includes('skw_') || !mcpProxyFinal.includes('ARCHIVE_SKW_PROXY')) {
+  fail('archive-mcp.cjs sem proxy SKW integrado (MCP unico archive-skills)');
+}
+const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs'), 'utf8');
+if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
+const providersFinal = fs.readFileSync(path.join(runtimeDst, 'providers.cjs'), 'utf8');
+if (!providersFinal.includes('FREE_PROVIDERS') || !providersFinal.includes('freeProviders') || !providersFinal.includes('openrouter.ai') || !providersFinal.includes('127.0.0.1:11434')) fail('providers.cjs sem catalogo de APIs gratuitas');
 for (const rel of ['computer-use.cjs', 'computer-use.ps1', 'screen-stream.cjs', 'screen-stream.ps1', 'speech.cjs']) if (!fs.existsSync(path.join(runtimeDst, rel))) fail('helper ausente: ' + rel);
 const whisperDir = path.join(runtimeDst, 'whisper');
 for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll']) {
@@ -390,6 +444,7 @@ if (!whisperPreferred.some(name => fs.existsSync(path.join(install, 'runtime', '
 const speechFinal = fs.readFileSync(path.join(runtimeDst, 'speech.cjs'), 'utf8');
 if (!speechFinal.includes('transcribePcm') || !speechFinal.includes('whisper.cpp') || !speechFinal.includes('ggml-large-v3-turbo-q5_0.bin')) fail('speech.cjs incompleto');
 if (!speechFinal.includes('normalizePcm16') || !speechFinal.includes('trimSilence') || !speechFinal.includes('--prompt') || !speechFinal.includes("'-bs', String(BEAM_SIZE)") || !speechFinal.includes("'-bo', String(BEST_OF)") || !speechFinal.includes('BEAM_SIZE = 5')) fail('speech.cjs sem normalizacao/VAD, prompt inicial ou flags de qualidade (beam 5)');
+if (!speechFinal.includes('SINGLE_MODEL') || speechFinal.includes('DICTATION_MODELS') || speechFinal.includes('MODEL_CHAINS') || speechFinal.includes('dictationModels')) fail('speech.cjs deve usar um unico modelo de ditado (SINGLE_MODEL) sem lista de modelos');
 const mcpFinal = fs.readFileSync(path.join(runtimeDst, 'archive-mcp.cjs'), 'utf8');
 if (!mcpFinal.includes("require('./computer-use.cjs')") || !mcpFinal.includes("require('./screen-stream.cjs')") || !mcpFinal.includes("name: 'screen_capture'") || !mcpFinal.includes("name: 'screen_stream_start'") || !mcpFinal.includes("name: 'screen_look'") || !mcpFinal.includes("name: 'screen_burst'") || !mcpFinal.includes("name: 'screen_watch'") || !mcpFinal.includes("name: 'ui_invoke'") || !mcpFinal.includes("computer: ['computer-use']")) fail('ferramentas computer-use/stream ausentes no archive-mcp.cjs');
 const cuPs1Final = fs.readFileSync(path.join(runtimeDst, 'computer-use.ps1'), 'utf8');
@@ -398,7 +453,7 @@ const streamPs1Final = fs.readFileSync(path.join(runtimeDst, 'screen-stream.ps1'
 if (!streamPs1Final.includes('ArchiveScreenStream') || !streamPs1Final.includes('/frame.jpg') || !streamPs1Final.includes('/stream')) fail('screen-stream.ps1 incompleto');
 const warpFinal = fs.readFileSync(path.join(runtimeDst, 'warp.cjs'), 'utf8');
 if (!warpFinal.includes('rotate-keys') || !warpFinal.includes('warp-burned.json') || !warpFinal.includes("reason: 'rate-limit'") || !warpFinal.includes('IP novo verificado') || !warpFinal.includes('WARP reconectado; IP atual: ') || warpFinal.includes('ip-burned') || warpFinal.includes('Nenhum IP novo conseguiu') || /account-limit|ResetAt|formatDuration/.test(warpFinal)) fail('warp.cjs v3 incompleto');
-log('runtime validado:', runtimeSkillsCount, 'skills, MCP archive-skills + SKW-CRACKER-V3 + computer-use');
+log('runtime validado:', runtimeSkillsCount, 'skills, MCP unico archive-skills (33 nativas + 18 SKW via proxy) + computer-use');
 for (const file of [path.join(outDir, 'main', 'index.js'), path.join(outDir, 'main', desktopIndex), path.join(outDir, 'main', 'service-Cvpkkwh_.js')]) {
   const text = fs.readFileSync(file, 'utf8');
   if (OLD_BRAND_RE.test(text)) fail('marca antiga restante em ' + file);
@@ -428,6 +483,32 @@ if (!customPreloadFinal.includes("invoke('archive:speech-status')") || !customPr
 if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendererFinal.includes('speechTranscribe') || !customRendererFinal.includes('getUserMedia') || !customRendererFinal.includes('insertDictation') || !customRendererFinal.includes('[data-slot="composer-actions"]')) fail('botao de microfone/ditado ausente no renderer');
 if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Não foi possível trocar o IP do WARP') || customRendererFinal.includes('Continuação não enviada')) fail('renderer sem fila de envio do ditado ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
+// v2.6.0: MCP unico com proxy, APIs gratis, ditado de modelo unico, autocorrecao, continuacao, painel OLED e auto update.
+if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel') || customRendererFinal.includes('archive-config-model')) fail('resquicio de modelo multiplo de ditado no overlay');
+for (const marker of ["ipcMain.handle('archive:free-apis'", "ipcMain.handle('archive:continue-get'", "ipcMain.handle('archive:continue-set'", "ipcMain.handle('archive:dashboard'", "ipcMain.handle('archive:notes-get'"]) {
+  if (!customMainFinal.includes(marker)) fail('main sem handler: ' + marker);
+}
+for (const marker of ["invoke('archive:free-apis')", "invoke('archive:continue-get')", "invoke('archive:continue-set'", "invoke('archive:dashboard')", "invoke('archive:update-status')", "invoke('archive:update-install')", 'onUpdateState', 'updateStatus', 'updateInstall']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload sem ponte: ' + marker);
+}
+for (const marker of ['archive-dash', 'archive-painel', 'AUTOCORRECT', 'autocorrectAtCaret', 'checkContinuation', 'archive-dash-continue-prompt', 'archive-dash-continue-enabled', 'openDashboard', 'refreshUpdateState', 'onUpdateState']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer sem recurso v2.6.0: ' + marker);
+}
+for (const marker of ['.archive-dash', '.archive-free-item', 'html[data-archive-background="aurora"]', '.archive-painel']) {
+  if (!customCssFinal.includes(marker)) fail('CSS sem estilo v2.6.0: ' + marker);
+}
+const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
+if (!providersRendererFinal.includes('archive-free-open') || !providersRendererFinal.includes('openFreeApis') || !providersRendererFinal.includes('api.freeApis')) fail('archive-providers.js sem catalogo de APIs gratuitas');
+const updFinal = fs.readFileSync(path.join(outDir, 'main', 'archive-updates.js'), 'utf8');
+for (const marker of ['api.github.com', 'ArchiveCode-Setup.exe', '/wait-pid=', 'sha256', 'ARCHIVE_DISABLE_UPDATE', 'pickRelease', 'archive:update-state']) {
+  if (!updFinal.includes(marker)) fail('archive-updates.js sem auto update GitHub: ' + marker);
+}
+const bootAgents = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
+if (!bootAgents.includes('ggml-large-v3-turbo-q5_0.bin')) fail('renderer sem referencia ao modelo unico de ditado');
+const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
+if (finalPkgCheck.version !== '2.6.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.6.0)');
+const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
+if (runtimePkgCheck.version !== '2.6.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.6.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');
