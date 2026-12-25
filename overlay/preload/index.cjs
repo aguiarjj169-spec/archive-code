@@ -29,6 +29,8 @@ const archiveApi={
   notesGet:()=>e.ipcRenderer.invoke('archive:notes-get'),
   notesSet:value=>e.ipcRenderer.invoke('archive:notes-set',value),
   dashboard:()=>e.ipcRenderer.invoke('archive:dashboard'),
+  requestHub:()=>e.ipcRenderer.send('archive:hub-request'),
+  onHubRequest:callback=>{if(typeof callback!=='function')return;e.ipcRenderer.on('archive:hub-request',()=>{try{callback();}catch{}});},
   update:()=>e.ipcRenderer.invoke('archive:update-check-install'),
   updateStatus:()=>e.ipcRenderer.invoke('archive:update-status'),
   updateCheck:()=>e.ipcRenderer.invoke('archive:update-check'),

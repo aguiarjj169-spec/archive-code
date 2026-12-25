@@ -2,6 +2,14 @@
   const api = window.archive;
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
+  // A janela nativa de Preferências do OpenCode não é usada: fecha ao carregar e pede à
+  // janela principal que abra o hub OLED, onde ficam todas as configurações do Archive Code.
+  if (window.electron?.bootstrap?.kind === 'settings') {
+    try { api.requestHub?.(); } catch {}
+    try { window.close(); } catch {}
+    return;
+  }
+
   let settings, original, toastTimer, toastOutTimer, rotating = false;
   const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
   const BACKGROUND_LABELS = { tropa: 'Tropa', aurora: 'Aurora', nebula: 'Nébula', grid: 'Grade', mono: 'Preto puro', custom: 'Personalizado' };
@@ -278,8 +286,8 @@
 
   // ---------------------------------------------------------------- Menu nativo e Configurações
   // O menu nativo do app (Arquivo/Editar/Visualizar/…) fica escondido: a barra do Archive Code
-  // cobre as ações usadas e o modal de Configurações concentra IP e ditado. O menu continua
-  // acessível pelo botão "Abrir Configurações do app" no modal (e pelo atalho Ctrl+,).
+  // cobre as ações usadas e o hub OLED é a única tela de configuração (wordmark na tela
+  // inicial, Ctrl+Shift+D e Ctrl+,). A tela nativa de Preferências do OpenCode não abre.
   function hideNativeMenu() {
     // So o gatilho do menu do app na barra de titulo. Outros dropdowns do app (anexar,
     // agente, variante do modelo) tambem usam id dropdownmenu-*-trigger e continuam visiveis.
@@ -293,219 +301,25 @@
     });
   }
 
-  function fireMenuEvent(el, type) {
-    const r = el.getBoundingClientRect();
-    const x = r.width > 0 ? r.left + r.width / 2 : 0;
-    const y = r.height > 0 ? r.top + r.height / 2 : 0;
-    const base = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true };
-    if (type === 'pointerdown' || type === 'pointerup' || type === 'pointerover' || type === 'pointermove') el.dispatchEvent(new PointerEvent(type, base));
-    else el.dispatchEvent(new MouseEvent(type, base));
+  // Fecha qualquer superfície nativa de Preferências que apareça nesta janela e devolve o
+  // controle ao hub OLED; a janela separada de Preferências fecha no carregamento e pede
+  // ao processo principal para abrir o hub.
+  function dismissNativeSettingsSurface() {
+    const surface = document.querySelector('.settings, [data-slot="settings-window-shell"]');
+    if (!surface) return;
+    const back = surface.querySelector('.settings-back');
+    if (back) back.click();
+    else if (history.length > 1) history.back();
+    if (!dashboardEl) openDashboard();
   }
 
-  // Abre o menu nativo e aciona Arquivo > Configurações. O submenu abre por hover com
-  // atraso variável (Radix), então espera o item aparecer em vez de usar tempo fixo.
-  async function openNativeSettings() {
-    const waitUntil = async (check, timeoutMs) => {
-      const end = Date.now() + timeoutMs;
-      do { if (check()) return true; await sleep(90); } while (Date.now() < end);
-      return check();
+  function readIpFields(content) {
+    const radios = [...content.querySelectorAll('input[name="archive-dash-ip-method"]')];
+    return {
+      ipMethod: radios.find(radio => radio.checked)?.value === 'custom' ? 'custom' : 'warp',
+      ipCommand: (content.querySelector('.archive-dash-ip-command')?.value || '').trim(),
+      ipRestore: (content.querySelector('.archive-dash-ip-restore')?.value || '').trim()
     };
-    const trigger = document.querySelector('[data-slot="titlebar-v2"] [id^="dropdownmenu-"][id$="-trigger"][aria-label="Menu do Archive"]');
-    if (!trigger) return false;
-    if (trigger.getAttribute('aria-expanded') !== 'true') {
-      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) fireMenuEvent(trigger, type);
-      if (!await waitUntil(() => trigger.getAttribute('aria-expanded') === 'true', 1500)) return false;
-    }
-    const items = () => [...document.querySelectorAll('[role="menuitem"]')];
-    const labelOf = el => (el.textContent || '').replace(/\s+/g, ' ').trim();
-    const configItem = () => items().find(el => /^Configurações/.test(labelOf(el)));
-    for (let attempt = 0; attempt < 3 && !configItem(); attempt++) {
-      const arquivo = items().find(el => /^Arquivo$/.test(labelOf(el)));
-      if (!arquivo) break;
-      for (const type of ['pointerover', 'pointermove', 'pointerdown']) fireMenuEvent(arquivo, type);
-      await waitUntil(() => !!configItem(), 900);
-    }
-    const config = configItem();
-    if (!config) {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      return false;
-    }
-    for (const type of ['pointerover', 'pointermove', 'pointerdown', 'pointerup', 'click']) fireMenuEvent(config, type);
-    return waitUntil(() => !!document.querySelector('.settings-sidebar, aside.settings-sidebar'), 2500);
-  }
-
-  function openConfigModal() {
-    document.querySelectorAll('.archive-modal').forEach(closeModal);
-    const dialog = document.createElement('dialog');
-    dialog.className = 'archive-modal archive-config-modal';
-    dialog.innerHTML = `
-      <h2>Archive Code · Configurações</h2>
-      <p>Troca de IP, aparência do app e ditado por voz. Tudo fica salvo no perfil do Archive Code.</p>
-      <section class="archive-config-section">
-        <h3>Troca de IP</h3>
-        <div class="archive-config-choices" role="radiogroup" aria-label="Método de troca de IP">
-          <label class="archive-choice"><input type="radio" name="archive-ip-method" value="warp"><span><strong>Cloudflare WARP</strong><small>Reconecta e troca o IP; se o IP não mudar, alterna a chave do túnel e endpoints alternativos até conseguir, sem mensagens falsas de falha.</small></span></label>
-          <label class="archive-choice"><input type="radio" name="archive-ip-method" value="custom"><span><strong>Comando próprio</strong><small>Roda o comando que você configurar para trocar o IP e confirma o IP novo pela sonda Cloudflare.</small></span></label>
-        </div>
-        <div class="archive-config-custom" hidden>
-          <label>Comando para trocar o IP
-            <textarea class="archive-config-command" rows="2" placeholder="ex.: &quot;C:\\Tools\\meu-rotador.exe&quot; --next" spellcheck="false"></textarea>
-          </label>
-          <label>Comando para restaurar a internet normal (opcional)
-            <textarea class="archive-config-restore" rows="2" placeholder="executado depois da troca e ao clicar em Internet normal" spellcheck="false"></textarea>
-          </label>
-        </div>
-        <div class="archive-inline-actions">
-          <button type="button" class="archive-config-rotate">Trocar IP agora</button>
-          <span class="archive-config-status" aria-live="polite"></span>
-        </div>
-      </section>
-      <section class="archive-config-section">
-        <h3>Aparência e interface</h3>
-        <label class="archive-check-line"><input type="checkbox" class="archive-config-dashboard"> Abrir as Configurações ao iniciar (hub OLED)</label>
-        <label class="archive-check-line"><input type="checkbox" class="archive-config-autocorrect"> Autocorreção em português ao digitar espaço</label>
-        <label>Plano de fundo
-          <select class="archive-config-bg">
-            <option value="tropa">Tropa — imagem padrão</option>
-            <option value="aurora">Aurora — preto com brilho verde-água</option>
-            <option value="nebula">Nébula — preto com nuvem fria</option>
-            <option value="grid">Grade — preto técnico</option>
-            <option value="mono">Preto puro — OLED total</option>
-            <option value="custom">Personalizado — sua imagem por URL</option>
-          </select>
-        </label>
-        <label class="archive-config-bg-custom" hidden>URL da imagem de fundo
-          <input type="text" class="archive-config-bg-url" spellcheck="false" placeholder="https://… ou file:///C:/…">
-        </label>
-      </section>
-      <section class="archive-config-section">
-        <h3>Ditado por voz</h3>
-        <p class="archive-config-speech">Verificando o motor do ditado…</p>
-        <p class="archive-hint">Um único modelo para parciais e final: <code>ggml-large-v3-turbo-q5_0.bin</code>. Não há escolha de modelo: o ditado usa sempre o turbo.</p>
-      </section>
-      <footer>
-        <button type="button" class="archive-config-native" title="Abre as configurações completas do aplicativo (também em Ctrl+,)">Abrir Configurações do app</button>
-        <span class="archive-jb-spacer"></span>
-        <button type="button" class="archive-cancel">Fechar</button>
-        <button type="button" class="archive-primary archive-config-save">Salvar</button>
-      </footer>`;
-
-    const radios = [...dialog.querySelectorAll('input[name="archive-ip-method"]')];
-    const customBox = dialog.querySelector('.archive-config-custom');
-    const commandInput = dialog.querySelector('.archive-config-command');
-    const restoreInput = dialog.querySelector('.archive-config-restore');
-    const rotateBtn = dialog.querySelector('.archive-config-rotate');
-    const statusEl = dialog.querySelector('.archive-config-status');
-    const speechEl = dialog.querySelector('.archive-config-speech');
-    const dashCheck = dialog.querySelector('.archive-config-dashboard');
-    const autocorrectCheck = dialog.querySelector('.archive-config-autocorrect');
-    const bgSelect = dialog.querySelector('.archive-config-bg');
-    const bgCustomLabel = dialog.querySelector('.archive-config-bg-custom');
-    const bgUrlInput = dialog.querySelector('.archive-config-bg-url');
-    const btnNative = dialog.querySelector('.archive-config-native');
-    const btnClose = dialog.querySelector('.archive-cancel');
-    const btnSave = dialog.querySelector('.archive-config-save');
-    let busy = false;
-
-    function syncCustom() {
-      const method = radios.find(r => r.checked)?.value || 'warp';
-      customBox.hidden = method !== 'custom';
-    }
-    function syncBackground() {
-      bgCustomLabel.hidden = bgSelect.value !== 'custom';
-    }
-    function values() {
-      return {
-        ipMethod: radios.find(r => r.checked)?.value === 'custom' ? 'custom' : 'warp',
-        ipCommand: commandInput.value.trim(),
-        ipRestore: restoreInput.value.trim(),
-        dashboard: dashCheck.checked,
-        autocorrect: autocorrectCheck.checked,
-        background: BACKGROUNDS.includes(bgSelect.value) ? bgSelect.value : 'tropa',
-        backgroundCustom: bgUrlInput.value.trim().slice(0, 500)
-      };
-    }
-    function setBusy(value) {
-      busy = value;
-      [rotateBtn, btnSave, btnNative, btnClose].forEach(b => { b.disabled = value; });
-    }
-    function fill() {
-      const method = settings?.ipMethod === 'custom' ? 'custom' : 'warp';
-      radios.forEach(r => { r.checked = r.value === method; });
-      commandInput.value = settings?.ipCommand || '';
-      restoreInput.value = settings?.ipRestore || '';
-      dashCheck.checked = settings?.dashboard !== false;
-      autocorrectCheck.checked = settings?.autocorrect !== false;
-      bgSelect.value = BACKGROUNDS.includes(settings?.background) ? settings.background : 'tropa';
-      bgUrlInput.value = settings?.backgroundCustom || '';
-      syncCustom();
-      syncBackground();
-    }
-    async function loadSpeech() {
-      try {
-        const info = await api.speechStatus();
-        const d = info?.dictation || {};
-        speechEl.textContent = d.available === false
-          ? 'Ditado indisponível: ' + (info?.binaryExists === false ? 'whisper-cli ausente' : 'modelo do Whisper ausente') + '. Rode tools/whisper-setup.js.'
-          : 'Pronto. Modelo único: ' + (d.singleModel || info?.singleModel || d.model || 'ggml-large-v3-turbo-q5_0.bin') + ' (parciais e final).';
-      } catch (error) { speechEl.textContent = 'Não foi possível ler o ditado: ' + (error?.message || String(error)); }
-    }
-    async function saveValues(showToast) {
-      const next = await api.save(values());
-      apply(next);
-      if (showToast) toast('Configurações salvas.', 5000);
-      return next;
-    }
-
-    radios.forEach(r => { r.onchange = syncCustom; });
-    bgSelect.onchange = syncBackground;
-    btnClose.onclick = () => closeModal(dialog);
-    btnNative.onclick = async () => {
-      if (busy) return;
-      closeModal(dialog);
-      const opened = await openNativeSettings();
-      if (!opened) toast('Não foi possível abrir as Configurações do app. Use o atalho Ctrl+,', 10000);
-    };
-    btnSave.onclick = async () => {
-      if (busy) return;
-      if (values().ipMethod === 'custom' && !values().ipCommand) return toast('Preencha o comando de troca de IP ou escolha Cloudflare WARP.', 8000);
-      setBusy(true);
-      try { await saveValues(true); closeModal(dialog); }
-      catch (error) { toast('Configurações: ' + (error?.message || String(error)), 12000); }
-      finally { setBusy(false); }
-    };
-    rotateBtn.onclick = async () => {
-      if (busy) return;
-      const v = values();
-      if (v.ipMethod === 'custom' && !v.ipCommand) return toast('Preencha o comando de troca de IP antes de trocar.', 8000);
-      setBusy(true);
-      statusEl.textContent = 'Trocando o IP…';
-      try {
-        await saveValues(false);
-        const state = await api.rotate();
-        const ok = state?.Reason === 'ok' && !!state.Address;
-        const moved = ok && state.PreviousAddress && state.PreviousAddress !== state.Address
-          ? state.PreviousAddress + ' → ' + state.Address
-          : (ok ? state.Address : '');
-        const message = ok
-          ? (state.PreviousAddress && state.PreviousAddress !== state.Address ? 'IP trocado: ' + moved : 'WARP reconectado · IP atual: ' + state.Address)
-          : (state?.Message || 'A troca de IP não confirmou o novo endereço.');
-        statusEl.textContent = message;
-        toast(message, ok ? 7000 : 12000);
-        await warpStatus();
-      } catch (error) {
-        statusEl.textContent = 'Falha: ' + (error?.message || String(error));
-        toast('Trocar IP: ' + (error?.message || String(error)), 12000);
-      } finally { setBusy(false); }
-    };
-    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
-
-    fill();
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.querySelector('input[name="archive-ip-method"]:checked')?.focus();
-    loadSpeech();
-    api.get().then(value => { if (dialog.isConnected && !busy) { apply(value); fill(); } }).catch(() => {});
   }
 
   function editorFor(anchor) {
@@ -850,7 +664,6 @@
   // main (IPC archive:speech-transcribe -> whisper.cpp local), que corta silencio, normaliza
   // pela energia da fala e transcreve com o modelo grande + beam search + prompt em pt-BR.
   const MIC_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/></svg>';
-  const SETTINGS_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.88z"/></svg>';
   const STOP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>';
   const SPIN_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
   const MIC_STATES = {
@@ -1624,7 +1437,7 @@
           ${DASH_VIEWS.map(([id, label, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${label}</span></button>`).join('')}
         </nav>
         <div class="archive-dash-sidefoot">
-          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.7.0')}</span>
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.8.0')}</span>
           <button type="button" class="archive-dash-back">Voltar ao chat</button>
         </div>
       </aside>
@@ -1766,6 +1579,7 @@
   }
 
   function tasksTemplate() {
+    const ipMethod = settings?.ipMethod === 'custom' ? 'custom' : 'warp';
     return `
       <div class="archive-dash-columns">
         <section class="archive-dash-card archive-dash-form">
@@ -1788,12 +1602,30 @@
             <button type="button" data-action="toggle-autowarp" aria-pressed="${autoWarpState}">${autoWarpState ? 'Desligar Auto WARP' : 'Ligar Auto WARP'}</button>
             <span class="archive-dash-note">Agora: ${autoWarpState ? 'ligado' : 'desligado'}</span>
           </div>
-          <h3 style="margin-top:18px">Troca de IP manual</h3>
+          <h3 style="margin-top:18px">Troca de IP</h3>
+          <div class="archive-dash-choices" role="radiogroup" aria-label="Método de troca de IP">
+            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="warp" ${ipMethod === 'warp' ? 'checked' : ''}><span><strong>Cloudflare WARP</strong><small>Reconecta e troca o IP; se o IP não mudar, alterna a chave do túnel e endpoints alternativos até conseguir.</small></span></label>
+            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="custom" ${ipMethod === 'custom' ? 'checked' : ''}><span><strong>Comando próprio</strong><small>Roda o comando que você configurar para trocar o IP e confirma o IP novo pela sonda Cloudflare.</small></span></label>
+          </div>
+          <div class="archive-dash-ip-custom" ${ipMethod === 'custom' ? '' : 'hidden'}>
+            <label>Comando para trocar o IP
+              <textarea class="archive-dash-ip-command" rows="2" placeholder="ex.: &quot;C:\\Tools\\meu-rotador.exe&quot; --next" spellcheck="false">${escHtml(settings?.ipCommand || '')}</textarea>
+            </label>
+            <label>Comando para restaurar a internet normal (opcional)
+              <textarea class="archive-dash-ip-restore" rows="2" placeholder="executado depois da troca e ao clicar em Internet normal" spellcheck="false">${escHtml(settings?.ipRestore || '')}</textarea>
+            </label>
+          </div>
           <div class="archive-dash-form-actions">
+            <button type="button" data-action="save-ip">Salvar troca de IP</button>
             <button type="button" data-action="rotate-ip">Trocar IP agora</button>
             <button type="button" data-action="system-ip">Usar internet normal</button>
+            <span class="archive-dash-status" aria-live="polite"></span>
           </div>
-          <p class="archive-dash-note">Para comando próprio de troca de IP, abra o modal de Configurações no compositor (engrenagem).</p>
+        </section>
+        <section class="archive-dash-card">
+          <h3>Ditado por voz</h3>
+          <p class="archive-dash-text archive-dash-speech">Verificando o motor do ditado…</p>
+          <p class="archive-dash-note">Um único modelo para parciais e final: <code>ggml-large-v3-turbo-q5_0.bin</code>. Não há escolha de modelo: o ditado usa sempre o turbo.</p>
         </section>
       </div>`;
   }
@@ -1862,7 +1694,7 @@
     return `
       <section class="archive-dash-card archive-dash-updates">
         <div class="archive-dash-card-head"><h3>Atualizações</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${state.hasUpdate ? 'Disponível' : (state.phase === 'up-to-date' ? 'Em dia' : '—')}</span></div>
-        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.7.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.8.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
         <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
         ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
         <div class="archive-dash-form-actions">
@@ -1919,16 +1751,92 @@
         renderDashboard();
       } catch (error) { toast('Auto WARP: ' + (error?.message || String(error)), 9000); }
     });
-    action('rotate-ip', async button => {
-      button.disabled = true; button.textContent = 'Trocando…';
-      try { await rotateWarp(); logActivity('Troca de IP manual solicitada.'); }
-      finally { renderDashboard(); }
+    content.querySelectorAll('input[name="archive-dash-ip-method"]').forEach(radio => {
+      radio.onchange = () => {
+        const custom = content.querySelector('.archive-dash-ip-custom');
+        if (custom) custom.hidden = readIpFields(content).ipMethod !== 'custom';
+      };
     });
-    action('system-ip', async button => {
+    const ipControls = () => [...content.querySelectorAll('[data-action="save-ip"], [data-action="rotate-ip"], [data-action="system-ip"]')];
+    const setIpStatus = text => { const el = content.querySelector('.archive-dash-status'); if (el) el.textContent = text; };
+    async function saveIpFields() {
+      const values = readIpFields(content);
+      if (values.ipMethod === 'custom' && !values.ipCommand) {
+        toast('Preencha o comando de troca de IP ou escolha Cloudflare WARP.', 8000);
+        return null;
+      }
+      apply(await api.save(values));
+      return values;
+    }
+    action('save-ip', async button => {
       button.disabled = true;
-      try { await useSystem(); logActivity('Internet normal ativada.'); }
-      finally { renderDashboard(); }
+      try {
+        const saved = await saveIpFields();
+        if (!saved) { button.disabled = false; return; }
+        logActivity('Troca de IP salva: ' + (saved.ipMethod === 'custom' ? 'comando próprio' : 'Cloudflare WARP') + '.');
+        toast('Troca de IP salva.', 5000);
+        renderDashboard();
+      } catch (error) { toast('Troca de IP: ' + (error?.message || String(error)), 9000); button.disabled = false; }
     });
+    action('rotate-ip', async () => {
+      if (rotating) return;
+      const before = ipControls();
+      rotating = true;
+      before.forEach(b => { b.disabled = true; });
+      setIpStatus('Trocando o IP…');
+      try {
+        if (!await saveIpFields()) return;
+        const state = await api.rotate();
+        const ok = state?.Reason === 'ok' && !!state.Address;
+        const moved = ok && state.PreviousAddress && state.PreviousAddress !== state.Address
+          ? state.PreviousAddress + ' → ' + state.Address
+          : (ok ? state.Address : '');
+        const message = ok
+          ? (state.PreviousAddress && state.PreviousAddress !== state.Address ? 'IP trocado: ' + moved : 'WARP reconectado · IP atual: ' + state.Address)
+          : (state?.Message || 'A troca de IP não confirmou o novo endereço.');
+        setIpStatus(message);
+        toast(message, ok ? 7000 : 12000);
+        logActivity('Troca de IP manual: ' + message);
+        await warpStatus();
+      } catch (error) {
+        setIpStatus('Falha: ' + (error?.message || String(error)));
+        toast('Trocar IP: ' + (error?.message || String(error)), 12000);
+      } finally {
+        rotating = false;
+        before.forEach(b => { if (b.isConnected) b.disabled = false; });
+      }
+    });
+    action('system-ip', async () => {
+      if (rotating) return;
+      const before = ipControls();
+      rotating = true;
+      before.forEach(b => { b.disabled = true; });
+      try {
+        if (!await saveIpFields()) return;
+        const state = await api.useSystem();
+        const message = state?.Message || 'Internet normal ativada. WARP desconectado.';
+        setIpStatus(message);
+        logActivity('Internet normal ativada.');
+        toast(message);
+        await warpStatus();
+      } catch (error) {
+        setIpStatus('Falha: ' + (error?.message || String(error)));
+        toast('Internet normal: ' + (error?.message || String(error)), 12000);
+      } finally {
+        rotating = false;
+        before.forEach(b => { if (b.isConnected) b.disabled = false; });
+      }
+    });
+    const speechEl = content.querySelector('.archive-dash-speech');
+    if (speechEl) {
+      api.speechStatus().then(info => {
+        if (!speechEl.isConnected) return;
+        const d = info?.dictation || {};
+        speechEl.textContent = d.available === false
+          ? 'Ditado indisponível: ' + (info?.binaryExists === false ? 'whisper-cli ausente' : 'modelo do Whisper ausente') + '. Rode tools/whisper-setup.js.'
+          : 'Pronto. Modelo único: ' + (d.singleModel || info?.singleModel || d.model || 'ggml-large-v3-turbo-q5_0.bin') + ' (parciais e final).';
+      }).catch(error => { if (speechEl.isConnected) speechEl.textContent = 'Não foi possível ler o ditado: ' + (error?.message || String(error)); });
+    }
     action('add-note', async () => {
       const input = content.querySelector('.archive-dash-note-input');
       const text = (input?.value || '').trim();
@@ -2017,7 +1925,7 @@
     if (title) title.textContent = view[1];
     if (sub) sub.textContent = dashView === 'overview'
       ? (dashData?.projectDir || 'Projeto ativo') + (dashData?.mcp ? ' · MCP único: ' + dashData.mcp : '')
-      : view[1] + ' · Archive Code v' + (dashData?.version || '2.7.0');
+      : view[1] + ' · Archive Code v' + (dashData?.version || '2.8.0');
     const content = el.querySelector('.archive-dash-content');
     if (!content) return;
     content.dataset.view = dashView;
@@ -2055,8 +1963,7 @@
   const toolbarObservers = new WeakMap();
   // Limites de largura da barra (clientWidth). Medido ao vivo com resize real da janela
   // (vw 1400 -> 520): com os cortes em 645/720/810 a barra fica com overflow 0 tanto em
-  // repouso quanto com os labels temporarios ("Trocando…", "Criando…") e o botao
-  // "Configurações" em todas as larguras.
+  // repouso quanto com os labels temporarios ("Trocando…", "Criando…", "Melhorando…").
   function updateToolbarDensity(bar) {
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
@@ -2086,8 +1993,6 @@
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
-    bar.querySelectorAll('.archive-config').forEach(b => { b.onclick = () => openConfigModal(); });
-    bar.querySelectorAll('.archive-painel').forEach(b => { b.onclick = () => openDashboard(); });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -2104,10 +2009,14 @@
   function mountWordmark() {
     for (const host of document.querySelectorAll('[data-component="new-session-wordmark"]')) {
       if (host.querySelector('.archive-wordmark')) continue;
-      const mark = document.createElement('div');
+      const mark = document.createElement('button');
+      mark.type = 'button';
       mark.className = 'archive-wordmark';
-      mark.setAttribute('aria-hidden', 'true');
-      mark.innerHTML = '<span class="archive-wordmark-mark">A</span><span class="archive-wordmark-name">ARCHIVE</span><span class="archive-wordmark-code">CODE</span>';
+      mark.setAttribute('aria-label', 'Abrir as Configurações do Archive Code');
+      mark.setAttribute('aria-keyshortcuts', 'Control+Shift+D');
+      mark.title = 'Configurações do Archive Code: geral, agentes, tarefas, notas, atividade, aparência e atualizações (Ctrl+Shift+D)';
+      mark.innerHTML = '<span class="archive-wordmark-mark" aria-hidden="true">A</span><span class="archive-wordmark-name">ARCHIVE</span><span class="archive-wordmark-code">CODE</span>';
+      mark.onclick = () => openDashboard();
       host.append(mark);
     }
   }
@@ -2132,9 +2041,7 @@
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
-        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
-        <button type="button" class="archive-painel" aria-label="Abrir as Configurações do Archive Code" aria-keyshortcuts="Control+Shift+D" title="Configurações do Archive Code: geral, agentes, tarefas, notas, atividade, aparência e atualizações (Ctrl+Shift+D)">Configurações</button>
-        <button type="button" class="archive-config" aria-label="Configurações do Archive Code" title="Configurações: troca de IP, comando próprio, aparência, fundo e configurações do app">${SETTINGS_ICON}</button>`;
+        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>`;
       composer.prepend(bar);
       observeToolbar(bar);
       wire(bar);
@@ -2164,7 +2071,7 @@
   new MutationObserver(() => {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; mount(); });
+    requestAnimationFrame(() => { scheduled = false; dismissNativeSettingsSurface(); mount(); });
     scheduleAutoWarpCheck();
   }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
@@ -2178,10 +2085,19 @@
     updateDictationPreview();
   });
 
-  // Atalho das Configurações: Ctrl+Shift+D abre/fecha; Esc fecha.
+  // Atalhos do hub: Ctrl+Shift+D alterna, Ctrl+, abre; Esc fecha. Capturado antes do app
+  // para o Ctrl+, não abrir a tela nativa de Preferências do OpenCode.
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey && event.shiftKey && !event.altKey && (event.key === 'D' || event.key === 'd')) {
+    const key = String(event.key || '').toLowerCase();
+    if (event.ctrlKey && !event.altKey && key === ',') {
       event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!dashboardEl) openDashboard();
+      return;
+    }
+    if (event.ctrlKey && event.shiftKey && !event.altKey && key === 'd') {
+      event.preventDefault();
+      event.stopImmediatePropagation();
       if (dashboardEl) closeDashboard(); else openDashboard();
       return;
     }
@@ -2190,11 +2106,15 @@
       if (tag === 'input' || tag === 'textarea' || event.target?.isContentEditable) return;
       closeDashboard();
     }
-  });
+  }, true);
 
+  // A janela nativa de Preferências (quando aberta por menu, menu de contexto ou atalho do
+  // processo principal) pede ao hub que apareça ao fechar.
+  api.onHubRequest?.(() => { if (!dashboardEl) openDashboard(); });
   api.onUpdateState?.(acceptUpdateState);
 
   mount();
+  dismissNativeSettingsSurface();
   api.get().then(value => {
     apply(value);
     if (value?.dashboard !== false) {

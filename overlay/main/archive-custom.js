@@ -1,5 +1,5 @@
 import './archive-env.js';
-import { app, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,20 @@ const jailbreaks = createLibrary({
 });
 const preferencesFile = path.join(profile, 'archive-ui.json');
 const autoWarpFile = path.join(profile, 'archive-auto-warp.json');
+
+// A janela nativa de Preferencias do OpenCode nao e usada: ao pedir o hub, ela fecha e a
+// janela principal traz o hub OLED para frente.
+ipcMain.on('archive:hub-request', event => {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win.webContents === event.sender) continue;
+    try {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send('archive:hub-request');
+    } catch {}
+  }
+});
 
 function readAutoWarp() {
   try {

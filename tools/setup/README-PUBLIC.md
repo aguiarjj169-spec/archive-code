@@ -1,4 +1,4 @@
-# Archive Code 2.7.0
+# Archive Code 2.8.0
 
 Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: Auto WARP, ditado por voz offline, computer-use com visão da tela, hub de Configurações OLED no chat, agentes automáticos com skills, catálogo de APIs grátis na nuvem e atualização automática pelo GitHub. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
@@ -26,8 +26,8 @@ Precisa de Windows 10/11 x64 e uns 1,2 GB livres.
 
 ## O que tem aqui dentro
 
-- **Configurações OLED** (`Configurações` na barra ou `Ctrl+Shift+D`): preto puro, animações curtas e seções Geral, Agentes, Tarefas, Notas, Atividade, Aparência e Atualizações — sem aba de arquivos. Fundos Tropa, Aurora, Nebulosa, Grade, Monocromático ou imagem própria por URL.
-- **20 agentes**: só `master` no seletor; os outros 19 (analisador, treze do fluxo de vídeo, cinco gerais) são subagentes acionados pela própria IA, e todos passam pelo roteador de skills.
+- **Configurações OLED** (wordmark `ARCHIVE CODE` clicável sobre a foto, `Ctrl+Shift+D` ou `Ctrl+,`): preto puro, foto de fundo sem blur nem escurecimento, animações curtas e seções Geral, Agentes, Tarefas, Notas, Atividade, Aparência e Atualizações — sem aba de arquivos e sem a tela nativa de Preferências do OpenCode. Fundos Tropa, Aurora, Nebulosa, Grade, Monocromático ou imagem própria por URL. Troca de IP (WARP ou comando próprio) e status do ditado ficam em Tarefas.
+- **20 agentes**: só `master` no seletor; os outros 19 (analisador, treze do fluxo de vídeo, cinco gerais) são subagentes acionados pela própria IA, e todos passam pelo roteador de skills. O `master` orquestra em chats paralelos pela API local e faz revisão cruzada: quando um chat termina, outro agente confere o resultado e devolve `PASSA` ou `FALHA`; se falhar, o produtor refaz.
 - **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). Mais nada de MCP separado.
 - **APIs grátis só na nuvem** (17 opções, com link de cadastro): camada grátis de Gemini, Groq, OpenRouter (`:free`), Cloudflare Workers AI, Cohere, SambaNova, NVIDIA NIM, Z.ai, BigModel, ModelScope e AionLabs; Pollinations sem chave; créditos iniciais de Alibaba, Scaleway, Cerebras, Novita e AIHubMix.
 - **Ditado offline** com um modelo só, `ggml-large-v3-turbo-q5_0.bin`, para parcial e final. O áudio não sai do PC.

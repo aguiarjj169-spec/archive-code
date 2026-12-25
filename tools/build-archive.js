@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.7.0';
+appPkg.version = '2.8.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.7.0',
+  version: '2.8.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -408,8 +408,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.7.0'") || !pathsFinal.includes("ARCHIVE-BOOT:5") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.7.0, boot v5 ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.8.0'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.8.0, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -419,8 +419,8 @@ for (const agentName of ['master', 'analisador', 'roteirista', 'pesquisador', 'd
   if (!fs.existsSync(path.join(agentsDefaultsDir, agentName + '.md'))) fail('agente ausente em runtime/defaults/agents: ' + agentName);
 }
 const agentsDefaultsText = fs.readFileSync(path.join(runtimeDst, 'defaults', 'AGENTS.md'), 'utf8');
-if (!agentsDefaultsText.includes('ARCHIVE-BOOT:5') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Painel = Configurações')) {
-  fail('AGENTS.md padrao sem boot v5, MCP unico, skw_crackear, agentes por etapa, skills obrigatorias ou Painel = Configuracoes');
+if (!agentsDefaultsText.includes('ARCHIVE-BOOT:6') || !agentsDefaultsText.includes('archive-skills') || !agentsDefaultsText.includes('skw_crackear') || !agentsDefaultsText.includes('Agentes por etapa') || !agentsDefaultsText.includes('Skills automáticas') || !agentsDefaultsText.includes('Orquestração em chats paralelos') || !agentsDefaultsText.includes('Revisão cruzada obrigatória') || !agentsDefaultsText.includes('POST /api/session/{id}/prompt') || !agentsDefaultsText.includes('Hub OLED = Configurações')) {
+  fail('AGENTS.md padrao sem boot v6, MCP unico, skw_crackear, agentes por etapa, orquestracao paralela com revisao cruzada, skills obrigatorias ou hub OLED');
 }
 for (const agentFile of fs.readdirSync(agentsDefaultsDir).filter(n => n.endsWith('.md'))) {
   const text = fs.readFileSync(path.join(agentsDefaultsDir, agentFile), 'utf8');
@@ -492,20 +492,29 @@ if (!customRendererFinal.includes("className = 'archive-mic'") || !customRendere
 if (!customRendererFinal.includes('queueDictationSend') || !customRendererFinal.includes('DICTATION_TAIL_MS') || !customRendererFinal.includes("state.Reason !== 'ok' || !state.Address") || customRendererFinal.includes('!state.Changed') || customRendererFinal.includes('Não foi possível trocar o IP do WARP') || customRendererFinal.includes('Continuação não enviada')) fail('renderer sem fila de envio do ditado ou com checagem/toast antigo do Auto WARP');
 if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estilo no CSS');
 // v2.7.0: hub de Configuracoes OLED, redesign, agentes de etapa fora do seletor e APIs gratis so na nuvem.
+// v2.8.0: foto sem blur/escurecimento, wordmark vira acesso ao hub, sem engrenagem/modal antigo,
+// janela nativa de Preferencias neutralizada, troca de IP e ditado na aba Tarefas e chats paralelos.
 if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel') || customRendererFinal.includes('archive-config-model')) fail('resquicio de modelo multiplo de ditado no overlay');
 if (customMainFinal.includes('SKIP_FILES') || customMainFinal.includes('listProjectFiles') || customRendererFinal.includes('filesTemplate')) fail('aba/painel de arquivos ainda presente no overlay');
 if (!customRendererFinal.includes('Hub de configurações') || !customRendererFinal.includes('Abrir as Configurações ao iniciar o app')) fail('renderer sem hub de Configuracoes v2.7.0');
-for (const marker of ["ipcMain.handle('archive:free-apis'", "ipcMain.handle('archive:continue-get'", "ipcMain.handle('archive:continue-set'", "ipcMain.handle('archive:dashboard'", "ipcMain.handle('archive:notes-get'"]) {
-  if (!customMainFinal.includes(marker)) fail('main sem handler: ' + marker);
+for (const marker of ['archive-config', 'archive-painel', 'openConfigModal', 'openNativeSettings', 'fireMenuEvent', 'SETTINGS_ICON', 'archive-choice']) {
+  if (customRendererFinal.includes(marker)) fail('renderer ainda com resquicio antigo: ' + marker);
 }
-for (const marker of ["invoke('archive:free-apis')", "invoke('archive:continue-get')", "invoke('archive:continue-set'", "invoke('archive:dashboard')", "invoke('archive:update-status')", "invoke('archive:update-install')", 'onUpdateState', 'updateStatus', 'updateInstall']) {
+for (const marker of ["mark.className = 'archive-wordmark'", 'dismissNativeSettingsSurface', 'readIpFields', 'archive-dash-choices', 'archive-dash-ip-command', 'archive-dash-ip-restore', 'archive-dash-status', 'archive-dash-speech', 'data-action="save-ip"', 'data-action="rotate-ip"', 'data-action="system-ip"', "window.electron?.bootstrap?.kind === 'settings'", 'api.requestHub?.()', 'api.onHubRequest?.(() => { if (!dashboardEl) openDashboard(); })', "key === ','"]) {
+  if (!customRendererFinal.includes(marker)) fail('renderer sem recurso do hub v2.8.0: ' + marker);
+}
+if (!customMainFinal.includes("ipcMain.on('archive:hub-request'") || !customMainFinal.includes('BrowserWindow.getAllWindows()') || !customMainFinal.includes("win.webContents.send('archive:hub-request')") || !customMainFinal.includes("import { app, BrowserWindow, ipcMain, shell } from 'electron'")) fail('main sem ponte IPC do hub (archive:hub-request)');
+for (const marker of ["invoke('archive:free-apis')", "invoke('archive:continue-get')", "invoke('archive:continue-set'", "invoke('archive:dashboard')", "invoke('archive:update-status')", "invoke('archive:update-install')", 'onUpdateState', 'updateStatus', 'updateInstall', "send('archive:hub-request')", "on('archive:hub-request'", 'onHubRequest', 'requestHub']) {
   if (!customPreloadFinal.includes(marker)) fail('preload sem ponte: ' + marker);
 }
-for (const marker of ['archive-dash', 'archive-painel', 'AUTOCORRECT', 'autocorrectAtCaret', 'checkContinuation', 'archive-dash-continue-prompt', 'archive-dash-continue-enabled', 'openDashboard', 'refreshUpdateState', 'onUpdateState']) {
+for (const marker of ['archive-dash', 'archive-wordmark', 'AUTOCORRECT', 'autocorrectAtCaret', 'checkContinuation', 'archive-dash-continue-prompt', 'archive-dash-continue-enabled', 'openDashboard', 'refreshUpdateState', 'onUpdateState']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem recurso: ' + marker);
 }
-for (const marker of ['.archive-dash', '.archive-free-item', 'html[data-archive-background="aurora"]', '.archive-painel', '.archive-provider-hint', 'archive-dash-card-in', 'archive-tab-mark', '.archive-free-badge']) {
+for (const marker of ['.archive-dash', '.archive-free-item', 'html[data-archive-background="aurora"]', '.archive-wordmark', '.archive-provider-hint', 'archive-dash-card-in', 'archive-tab-mark', '.archive-free-badge', '.archive-dash-choices', '.archive-dash-ip-custom', '.archive-dash-status', '#archive-shade { display: none !important; }', '.settings, .settings-sidebar, .settings-content, .settings-window-shell, [data-slot="settings-window-shell"], [data-slot="settings"] { display: none !important; }']) {
   if (!customCssFinal.includes(marker)) fail('CSS sem estilo: ' + marker);
+}
+for (const marker of ['.archive-config', '.archive-painel', '.archive-choice']) {
+  if (customCssFinal.includes(marker)) fail('CSS ainda com estilo antigo: ' + marker);
 }
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 if (!providersRendererFinal.includes('archive-free-open') || !providersRendererFinal.includes('openFreeApis') || !providersRendererFinal.includes('api.freeApis')) fail('archive-providers.js sem catalogo de APIs gratuitas');
@@ -516,9 +525,9 @@ for (const marker of ['api.github.com', 'ArchiveCode-Setup.exe', '/wait-pid=', '
 const bootAgents = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 if (!bootAgents.includes('ggml-large-v3-turbo-q5_0.bin')) fail('renderer sem referencia ao modelo unico de ditado');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.7.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.7.0)');
+if (finalPkgCheck.version !== '2.8.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.8.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.7.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.7.0)');
+if (runtimePkgCheck.version !== '2.8.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.8.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

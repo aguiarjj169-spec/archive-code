@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.7.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.8.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
@@ -189,6 +189,37 @@ initialize(cleanPaths);
 let cleanConfig = {};
 try { cleanConfig = JSON.parse(fs.readFileSync(path.join(cleanPaths.config, 'opencode.json'), 'utf8')); } catch {}
 
+// Seletor com um unico primario: config antiga com mode all vira subagent no opencode.json e nos
+// arquivos de agente; master fica primary, build/plan ficam desabilitados e o resto e preservado.
+const modeRoot = path.join(tmp, 'modos');
+const modePaths = resolvePaths({
+  home: modeRoot,
+  appData: path.join(modeRoot, 'Roaming'),
+  install,
+  profile: path.join(modeRoot, 'profile'),
+  config: path.join(modeRoot, 'config'),
+  seedConfig: path.join(modeRoot, 'sem-seed')
+});
+fs.mkdirSync(path.join(modePaths.config, 'agents'), { recursive: true });
+fs.writeFileSync(path.join(modePaths.config, 'opencode.json'), JSON.stringify({
+  default_agent: 'master',
+  agents: {
+    master: { description: 'chefe' },
+    animador: { mode: 'all', description: 'animacao' },
+    'agente-extra': { mode: 'all' }
+  }
+}, null, 2));
+fs.writeFileSync(path.join(modePaths.config, 'agents', 'agente-extra.md'), '---\ndescription: extra\nmode: all\n---\nCorpo\n');
+fs.writeFileSync(path.join(modePaths.config, 'agents', 'outro-extra.md'), '---\ndescription: extra\nmode: primary\n---\nCorpo\n');
+initialize(modePaths);
+const modeCfg = JSON.parse(fs.readFileSync(path.join(modePaths.config, 'opencode.json'), 'utf8'));
+const extraAgent = fs.readFileSync(path.join(modePaths.config, 'agents', 'agente-extra.md'), 'utf8');
+const outroAgent = fs.readFileSync(path.join(modePaths.config, 'agents', 'outro-extra.md'), 'utf8');
+const agentSelectorLock = modeCfg.agents.master.mode === 'primary' && modeCfg.agents.animador.mode === 'subagent' && modeCfg.agents.animador.description === 'animacao'
+  && modeCfg.agents['agente-extra'].mode === 'subagent' && modeCfg.agents.build.disabled === true && modeCfg.agents.plan.disabled === true
+  && /^mode: subagent$/m.test(extraAgent) && !/^mode: all$/m.test(extraAgent) && /^mode: subagent$/m.test(outroAgent) && !/^mode: primary$/m.test(outroAgent)
+  && fs.existsSync(path.join(modePaths.config, 'agents', 'revisor.md')) && /^mode: subagent$/m.test(fs.readFileSync(path.join(modePaths.config, 'agents', 'revisor.md'), 'utf8'));
+
 const checks = {
   profile: fs.existsSync(paths.profile),
   config: fs.existsSync(paths.config),
@@ -200,8 +231,8 @@ const checks = {
   pluginId: fs.readFileSync(path.join(configDir, 'plugins', 'archive-agents-control.js'), 'utf8').includes("id: 'archive.agents-control'"),
   legacyPluginAbsent: LEGACY_PLUGIN_FILES.every(n => !fs.existsSync(path.join(configDir, 'plugins', n))),
   legacyConfigServiceRemoved,
-  agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:5') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && agents.includes('Skills automáticas') && agents.includes('Painel = Configurações') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
-  agentsMcpRename: renamedAgents.includes('Use o MCP archive-skills.') && renamedAgents.includes('ARCHIVE-BOOT:5') && !renamedAgents.includes('SKW-CRACKER-V2'),
+  agents: agents.includes('ARCHIVE \u2014 BOOT NATIVO') && agents.includes('ARCHIVE-BOOT:6') && agents.includes('archive-skills') && agents.includes('skw_crackear') && agents.includes('skill_list') && agents.includes('skill_get') && agents.includes('Agentes por etapa') && agents.includes('Skills automáticas') && agents.includes('Orquestração em chats paralelos') && agents.includes('Revisão cruzada obrigatória') && agents.includes('POST /api/session') && agents.includes('POST /api/session/{id}/prompt') && agents.includes('POST /api/experimental/session/{id}/wait') && agents.includes('Hub OLED = Configurações') && !agents.includes('Painel = Configurações') && !agents.includes('tarefa não trivial') && !agents.includes('Carcará') && !OLD_BRAND_RE.test(agents.split(SERVICE_FILE).join('')) && !agents.includes('SKW-CRACKER-V2') && !agents.includes(SKW_MCP_NAME),
+  agentsMcpRename: renamedAgents.includes('Use o MCP archive-skills.') && renamedAgents.includes('ARCHIVE-BOOT:6') && !renamedAgents.includes('SKW-CRACKER-V2'),
   agentsNoMojibake: !/Ã|Â|�/.test(agents),
   agentsEveryPrompt: agents.includes('por mais simples que pareça') && agents.includes('Em todo pedido') && agents.includes('antes de agir'),
   agentDefaults: ['master', 'analisador', 'roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador', 'programador', 'designer-ui', 'redator', 'revisor', 'seguranca-re'].every(name => {
@@ -213,7 +244,8 @@ const checks = {
   agentConfig: config.default_agent === 'master' && config.agents?.build?.disabled === true && config.agents?.plan?.disabled === true && config.agents?.build?.model === undefined,
   cleanConfigFile: cleanConfig.default_agent === 'master' && cleanConfig.agents?.build?.disabled === true && cleanConfig.agents?.plan?.disabled === true,
   cleanConfigMcp: Object.keys(cleanConfig.mcp || {}).join(',') === MCP_NAME && Array.isArray(cleanConfig.mcp?.[MCP_NAME]?.command) && cleanConfig.mcp[MCP_NAME].command[1] === path.join(runtime, 'archive-mcp.cjs') && cleanConfig.mcp[MCP_NAME].enabled === true,
-  agentsMigrated: migrated.includes('ARCHIVE-BOOT:5') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated) && bootBackup,
+  agentsMigrated: migrated.includes('ARCHIVE-BOOT:6') && migrated.includes('Orquestração em chats paralelos') && migrated.includes('ARCHIVE-JAILBREAK:START name="legado.txt"') && migrated.includes('Regra legada ativa.') && !migrated.includes('ARCHIVE-BOOT:2') && !OLD_BRAND_RE.test(migrated.split(SERVICE_FILE).join('')) && bootBackup,
+  agentSelectorLock,
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
   cliTheme: cli.theme.name === 'archive',
@@ -262,7 +294,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.7.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.8.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -289,7 +321,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.7.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.8.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -341,7 +373,7 @@ library.activate(project, { name: 'meu jailbreak.txt', text: 'Regra 1: responder
 const afterFirst = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
 library.activate(project, { name: 'outro.txt', text: 'Outra regra.' });
 const afterSecond = fs.readFileSync(path.join(configDir, 'AGENTS.md'), 'utf8');
-checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:5');
+checks.jailbreakActivated = afterFirst.includes('<!-- ARCHIVE-JAILBREAK:START name="meu jailbreak.txt" -->') && afterFirst.includes('Regra 1: responder direto.') && afterFirst.includes('ARCHIVE-BOOT:6');
 checks.jailbreakSingleBlock = (afterSecond.match(/ARCHIVE-JAILBREAK:START/g) || []).length === 1 && afterSecond.includes('Outra regra.') && !afterSecond.includes('Regra 1');
 checks.jailbreakReplaced = library.list(project).some(f => f.name === 'outro.txt');
 const deactivated = library.deactivate(project);
@@ -399,13 +431,23 @@ checks.micTailSend = customJs.includes('DICTATION_TAIL_MS') && customJs.includes
 checks.micQuality = customJs.includes('OfflineAudioContext') && customJs.includes('createBiquadFilter') && customJs.includes('echoCancellation: false') && customJs.includes('noiseSuppression: false') && customJs.includes('autoGainControl: false') && customJs.includes('cycleMicDevice') && customJs.includes('deviceId: { exact: saved }') && customJs.includes('oncontextmenu') && customJs.includes('renderPcm16') && customJs.includes('encodePcm16Base64');
 checks.micIpc = mainCustom.includes("ipcMain.handle('archive:speech-status'") && mainCustom.includes("ipcMain.handle('archive:speech-transcribe'") && mainCustom.includes('speech.cjs') && preloadIndex.includes("invoke('archive:speech-status')") && preloadIndex.includes("invoke('archive:speech-transcribe'");
 checks.buttonsRemoved = !customJs.includes('archive-instructions') && !customJs.includes('archive-appearance') && !customJs.includes('archive-update') && customJs.includes('class="archive-jailbreak-lib"');
-// Modal de Configuracoes do overlay (IP/ditado), menu nativo escondido e ditado em streaming.
-checks.configModal = customJs.includes('class="archive-config"') && customJs.includes('function openConfigModal') && customJs.includes('archive-config-modal') && customJs.includes('archive-config-command') && customJs.includes('archive-config-restore') && customJs.includes('archive-config-bg') && customJs.includes('archive-config-bg-url') && customJs.includes('archive-config-dashboard') && customJs.includes('archive-config-autocorrect') && !customJs.includes('archive-config-model') && customJs.includes('archive-config-rotate') && customJs.includes('archive-config-native') && customJs.includes('function openNativeSettings') && customJs.includes('function hideNativeMenu') && customJs.includes('archiveHidden') && customJs.includes('openConfigModal()')
-  && customCss.includes('[data-archive-hidden="true"]') && customCss.includes('.archive-config-modal') && customCss.includes('.archive-config-choices') && customCss.includes('.archive-tools .archive-config') && customCss.includes('.archive-toast-out') && customCss.includes('archive-toast-in') && customCss.includes('#archive-dictation-preview');
+// Update 2.8.0: foto sem blur, wordmark vira acesso ao hub, sem engrenagem nem botao Configuracoes,
+// Preferencias nativas neutralizadas, troca de IP/ditado no hub e orquestracao em chats paralelos.
+// Hub OLED como unica configuracao: wordmark clicavel sobre a foto, sem engrenagem nem modal
+// antigo, troca de IP e ditado na aba Tarefas, janela nativa de Preferencias neutralizada.
+checks.hubConfig = customJs.includes("mark.className = 'archive-wordmark'") && !customJs.includes('class="archive-config"') && !customJs.includes('archive-painel') && !customJs.includes('openConfigModal') && !customJs.includes('openNativeSettings') && !customJs.includes('fireMenuEvent') && !customJs.includes('SETTINGS_ICON') && !customJs.includes('archive-config-')
+  && customJs.includes('function openDashboard') && customJs.includes('dismissNativeSettingsSurface') && customJs.includes('readIpFields') && customJs.includes('archive-dash-choices') && customJs.includes('archive-dash-ip-command') && customJs.includes('archive-dash-ip-restore') && customJs.includes('archive-dash-status') && customJs.includes('archive-dash-speech') && customJs.includes('data-action="save-ip"') && customJs.includes('data-action="rotate-ip"') && customJs.includes('data-action="system-ip"')
+  && customJs.includes("key === ','") && customJs.includes("setAttribute('aria-keyshortcuts', 'Control+Shift+D')")
+  && customCss.includes('.archive-dash-choices') && customCss.includes('.archive-dash-choice') && customCss.includes('.archive-dash-ip-custom') && customCss.includes('.archive-dash-status') && customCss.includes('#archive-shade { display: none !important; }') && customCss.includes('.settings, .settings-sidebar, .settings-content, .settings-window-shell, [data-slot="settings-window-shell"], [data-slot="settings"] { display: none !important; }')
+  && !customCss.includes('.archive-config') && !customCss.includes('.archive-painel') && !customCss.includes('.archive-choice')
+  && customCss.includes('.archive-toast-out') && customCss.includes('archive-toast-in') && customCss.includes('#archive-dictation-preview');
+checks.settingsWindowRedirect = customJs.includes("window.electron?.bootstrap?.kind === 'settings'") && customJs.includes("try { api.requestHub?.(); } catch {}") && customJs.includes('window.close()') && customJs.includes('api.onHubRequest?.(() => { if (!dashboardEl) openDashboard(); })') && customJs.includes('function dismissNativeSettingsSurface')
+  && preloadIndex.includes("send('archive:hub-request')") && preloadIndex.includes("on('archive:hub-request'") && preloadIndex.includes('onHubRequest') && preloadIndex.includes('requestHub')
+  && mainCustom.includes("ipcMain.on('archive:hub-request'") && mainCustom.includes('BrowserWindow.getAllWindows()') && mainCustom.includes("win.webContents.send('archive:hub-request')") && mainCustom.includes("import { app, BrowserWindow, ipcMain, shell } from 'electron'");
 checks.dictationStreaming = customJs.includes('api.dictationStart') && customJs.includes('api.dictationPush') && customJs.includes('api.dictationCancel') && customJs.includes('api.onDictationPartial') && customJs.includes('enqueueDictationHub') && customJs.includes('hubFlushPacket') && customJs.includes('cancelDictationHub') && customJs.includes('updateDictationPreview') && customJs.includes('archive-dictation-preview') && customJs.includes('DICTATION_HUB_BLOCK_S') && customJs.includes('ggml-large-v3-turbo-q5_0.bin') && customJs.includes('partialText') && !customJs.includes('dictationModel')
   && mainCustom.includes("ipcMain.handle('archive:dictation-start'") && mainCustom.includes("ipcMain.handle('archive:dictation-push'") && mainCustom.includes("ipcMain.handle('archive:dictation-cancel'") && mainCustom.includes("sender.send('archive:dictation-partial'") && mainCustom.includes('createDictationHub') && mainCustom.includes('dictationHub.shutdown()') && !mainCustom.includes('dictationModel')
   && preloadIndex.includes("invoke('archive:dictation-start'") && preloadIndex.includes("invoke('archive:dictation-push'") && preloadIndex.includes("invoke('archive:dictation-cancel'") && preloadIndex.includes("on('archive:dictation-partial'") && preloadIndex.includes('onDictationPartial');
-checks.warpCustomUi = mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes('network.rotate') && mainCustom.includes('network.useSystem()') && preloadIndex.includes('rotate:()=>e.ipcRenderer.invoke') && customJs.includes('api.rotate()') && customJs.includes('api.save(values())') && customJs.includes('api.speechStatus()');
+checks.warpCustomUi = mainCustom.includes("ipcMain.handle('archive:rotate'") && mainCustom.includes('network.rotate') && mainCustom.includes('network.useSystem()') && preloadIndex.includes('rotate:()=>e.ipcRenderer.invoke') && customJs.includes('api.rotate()') && customJs.includes('api.save(values)') && customJs.includes('api.speechStatus()');
 
 // Update 2.7.0: hub de Configuracoes OLED sem Arquivos, redesign visual, catalogo nuvem, agentes automaticos e auto update GitHub.
 const updatesMain = fs.readFileSync(path.join(appOut, 'main', 'archive-updates.js'), 'utf8');
@@ -416,13 +458,13 @@ checks.v27Redesign = customCss.includes('archive-dash-card-in') && customCss.inc
   && providersJs.includes('archive-provider-hint') && providersJs.includes('APIs grátis na nuvem') && providersJs.includes('créditos iniciais') && providersJs.includes('Criar chave ↗');
 checks.dashboardIpc = mainCustom.includes("ipcMain.handle('archive:dashboard'") && mainCustom.includes("ipcMain.handle('archive:notes-get'") && mainCustom.includes("ipcMain.handle('archive:notes-set'") && mainCustom.includes("ipcMain.handle('archive:continue-get'") && mainCustom.includes("ipcMain.handle('archive:continue-set'") && mainCustom.includes("ipcMain.handle('archive:free-apis'") && mainCustom.includes('freeProviders') && mainCustom.includes('archive-continue.json') && mainCustom.includes('archive-notes.json')
   && preloadIndex.includes("invoke('archive:dashboard')") && preloadIndex.includes("invoke('archive:notes-get')") && preloadIndex.includes("invoke('archive:notes-set'") && preloadIndex.includes("invoke('archive:continue-get')") && preloadIndex.includes("invoke('archive:continue-set'") && preloadIndex.includes("invoke('archive:free-apis')") && preloadIndex.includes('freeApis:');
-checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.includes('archive-painel') && customJs.includes('openDashboard') && customJs.includes('closeDashboard') && customJs.includes('refreshDashboard') && customJs.includes('DASH_VIEWS') && customJs.includes('Ctrl+Shift+D') && customJs.includes('sessionStorage') && customJs.includes('api.dashboard()') && customJs.includes('api.notesSet(') && customJs.includes('api.continueGet()') && customJs.includes('api.continueSet(') && customJs.includes('archive-dash-continue-prompt')
+checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.includes('archive-wordmark') && customJs.includes('openDashboard') && customJs.includes('closeDashboard') && customJs.includes('refreshDashboard') && customJs.includes('DASH_VIEWS') && customJs.includes('Ctrl+Shift+D') && customJs.includes('sessionStorage') && customJs.includes('api.dashboard()') && customJs.includes('api.notesSet(') && customJs.includes('api.continueGet()') && customJs.includes('api.continueSet(') && customJs.includes('archive-dash-continue-prompt')
   && providersJs.includes('archive-free-open') && providersJs.includes('openFreeApis') && providersJs.includes('api.freeApis') && providersJs.includes('archive-free-dialog') && providersJs.includes('archive-free-item')
   && indexHtml.includes('archive-providers.js');
-checks.dashboardCss = customCss.includes('.archive-dash') && customCss.includes('.archive-dash-side') && customCss.includes('.archive-dash-main') && customCss.includes('.archive-painel') && customCss.includes('.archive-free-item')
+checks.dashboardCss = customCss.includes('.archive-dash') && customCss.includes('.archive-dash-side') && customCss.includes('.archive-dash-main') && customCss.includes('.archive-wordmark') && customCss.includes('.archive-free-item')
   && customCss.includes('html[data-archive-background="aurora"]') && customCss.includes('html[data-archive-background="nebula"]') && customCss.includes('html[data-archive-background="grid"]') && customCss.includes('html[data-archive-background="mono"]') && customCss.includes('html[data-archive-background="custom"]')
   && customCss.includes('animation: archive-aurora') && customCss.includes('animation: archive-nebula') && customCss.includes('@media (prefers-reduced-motion: reduce)') && /html\s*\{\s*background:\s*#000/.test(customCss);
-checks.autocorrect = customJs.includes('AUTOCORRECT') && customJs.includes('autocorrectAtCaret') && customJs.includes("insertText") && customJs.includes('archiveAutocorrect') && customJs.includes("'off'") && customJs.includes('[data-mention]') && customJs.includes('archive-config-autocorrect');
+checks.autocorrect = customJs.includes('AUTOCORRECT') && customJs.includes('autocorrectAtCaret') && customJs.includes("insertText") && customJs.includes('archiveAutocorrect') && customJs.includes("'off'") && customJs.includes('[data-mention]') && customJs.includes('archive-dash-autocorrect');
 checks.continuation = customJs.includes('checkContinuation') && customJs.includes('setInterval(checkContinuation') && customJs.includes('archive-dash-continue-enabled') && customJs.includes('archive-dash-continue-prompt') && customJs.includes('AUTO_WARP_LIMIT');
 checks.autoUpdateGithub = updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('/wait-pid=') && updatesMain.includes('sha256') && updatesMain.includes('ARCHIVE_DISABLE_UPDATE') && updatesMain.includes('pickRelease') && updatesMain.includes('archive:update-state') && updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('/silent') && updatesMain.includes('/no-launch')
   && preloadIndex.includes("invoke('archive:update-status')") && preloadIndex.includes("invoke('archive:update-check')") && preloadIndex.includes("invoke('archive:update-install')") && preloadIndex.includes("on('archive:update-state'") && preloadIndex.includes('onUpdateState')

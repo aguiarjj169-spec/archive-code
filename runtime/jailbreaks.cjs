@@ -185,8 +185,8 @@ function createLibrary({ configDir, defaultAgentsFile, defaultJailbreaksDir }) {
     } else {
       // Preserva o AGENTS.md do operador; na primeira ativacao guarda para o desativar.
       if (!hadBlock) writeBackup(base);
-      // Sem o boot atual (v3/v4/v5), o jailbreak entraria sem as regras base do Archive Code.
-      if (fallback && !/ARCHIVE-BOOT:[345]/.test(base)) base = fallback + (base.trim() ? '\n\n' + base.replace(/^\s+/, '') : '');
+      // Sem o boot atual (v3 a v9), o jailbreak entraria sem as regras base do Archive Code.
+      if (fallback && !/ARCHIVE-BOOT:[3-9]/.test(base)) base = fallback + (base.trim() ? '\n\n' + base.replace(/^\s+/, '') : '');
     }
     const saved = save(projectDir, { name: payload?.name, text });
     writeAgents(buildAgents(base, { name: saved.name, text }));
