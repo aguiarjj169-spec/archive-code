@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.8.0';
+appPkg.version = '2.9.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.8.0',
+  version: '2.9.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -408,8 +408,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.8.0'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.8.0, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.9.0'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.9.0, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -438,6 +438,7 @@ const settingsFinal = fs.readFileSync(path.join(runtimeDst, 'agents-settings.cjs
 if (!settingsFinal.includes("'aurora'") || !settingsFinal.includes('backgroundCustom') || !settingsFinal.includes('autocorrect') || !settingsFinal.includes('dashboard')) fail('agents-settings.cjs sem dashboard/autocorrecao/fundos');
 const providersFinal = fs.readFileSync(path.join(runtimeDst, 'providers.cjs'), 'utf8');
 if (!providersFinal.includes('FREE_PROVIDERS') || !providersFinal.includes('freeProviders') || !providersFinal.includes('openrouter.ai') || !providersFinal.includes('text.pollinations.ai') || providersFinal.includes('127.0.0.1:11434') || providersFinal.includes('localhost:11434') || /local\s*:\s*true/.test(providersFinal)) fail('providers.cjs sem catalogo de APIs gratuitas na nuvem');
+if (!providersFinal.includes('function listConfiguredProviders(') || !providersFinal.includes('function removeProvider(') || !providersFinal.includes('function saveProvider(') || !providersFinal.includes('function detectModels(') || !providersFinal.includes('listConfiguredProviders,removeProvider,freeProviders')) fail('providers.cjs sem listConfiguredProviders/removeProvider exportados');
 for (const rel of ['computer-use.cjs', 'computer-use.ps1', 'screen-stream.cjs', 'screen-stream.ps1', 'speech.cjs']) if (!fs.existsSync(path.join(runtimeDst, rel))) fail('helper ausente: ' + rel);
 const whisperDir = path.join(runtimeDst, 'whisper');
 for (const rel of ['whisper-cli.exe', 'whisper.dll', 'ggml.dll', 'ggml-base.dll']) {
@@ -494,6 +495,8 @@ if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estil
 // v2.7.0: hub de Configuracoes OLED, redesign, agentes de etapa fora do seletor e APIs gratis so na nuvem.
 // v2.8.0: foto sem blur/escurecimento, wordmark vira acesso ao hub, sem engrenagem/modal antigo,
 // janela nativa de Preferencias neutralizada, troca de IP e ditado na aba Tarefas e chats paralelos.
+// v2.9.0: hub com abas Provedores (personalizados, conectados, catalogo de APIs gratis) e Skills
+// (lista com busca, abrir SKILL.md e abrir a pasta das skills no Explorer).
 if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel') || customRendererFinal.includes('archive-config-model')) fail('resquicio de modelo multiplo de ditado no overlay');
 if (customMainFinal.includes('SKIP_FILES') || customMainFinal.includes('listProjectFiles') || customRendererFinal.includes('filesTemplate')) fail('aba/painel de arquivos ainda presente no overlay');
 if (!customRendererFinal.includes('Hub de configurações') || !customRendererFinal.includes('Abrir as Configurações ao iniciar o app')) fail('renderer sem hub de Configuracoes v2.7.0');
@@ -502,6 +505,18 @@ for (const marker of ['archive-config', 'archive-painel', 'openConfigModal', 'op
 }
 for (const marker of ["mark.className = 'archive-wordmark'", 'dismissNativeSettingsSurface', 'readIpFields', 'archive-dash-choices', 'archive-dash-ip-command', 'archive-dash-ip-restore', 'archive-dash-status', 'archive-dash-speech', 'data-action="save-ip"', 'data-action="rotate-ip"', 'data-action="system-ip"', "window.electron?.bootstrap?.kind === 'settings'", 'api.requestHub?.()', 'api.onHubRequest?.(() => { if (!dashboardEl) openDashboard(); })', "key === ','"]) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem recurso do hub v2.8.0: ' + marker);
+}
+for (const marker of ["['providers', 'Provedores'", "['skills', 'Skills'", 'function providersTemplate', 'function skillsTemplate', 'providersList', 'removeProvider', 'skillsList', 'openSkillsFolder', 'openSkill', 'archive-dash-provider-feedback', 'archive-dash-skill-search', 'data-action="save-provider"', 'data-action="detect-models"', 'data-action="use-free"', 'data-action="remove-provider"', 'data-action="open-skills-folder"', 'data-action="open-skill-folder"', 'data-action="open-skill"']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer sem recurso do hub v2.9.0: ' + marker);
+}
+for (const marker of ["ipcMain.handle('archive:providers-list'", "ipcMain.handle('archive:remove-provider'", "ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:open-skills-folder'", "ipcMain.handle('archive:open-skill'", 'listConfiguredProviders', 'removeProvider', 'loadSkills(true)', 'shell.openPath']) {
+  if (!customMainFinal.includes(marker)) fail('main sem IPC do hub v2.9.0: ' + marker);
+}
+for (const marker of ["invoke('archive:providers-list')", "invoke('archive:remove-provider'", "invoke('archive:skills-list')", "invoke('archive:open-skills-folder'", "invoke('archive:open-skill'", 'providersList:', 'removeProvider:', 'skillsList:', 'openSkillsFolder:', 'openSkill:']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload sem ponte do hub v2.9.0: ' + marker);
+}
+for (const marker of ['.archive-dash-providers', '.archive-dash-provider-form', '.archive-dash-provider-item', '.archive-dash-provider-feedback', '.archive-dash-skills', '.archive-dash-skill', '.archive-dash-skill-search']) {
+  if (!customCssFinal.includes(marker)) fail('CSS sem estilo do hub v2.9.0: ' + marker);
 }
 if (!customMainFinal.includes("ipcMain.on('archive:hub-request'") || !customMainFinal.includes('BrowserWindow.getAllWindows()') || !customMainFinal.includes("win.webContents.send('archive:hub-request')") || !customMainFinal.includes("import { app, BrowserWindow, ipcMain, shell } from 'electron'")) fail('main sem ponte IPC do hub (archive:hub-request)');
 for (const marker of ["invoke('archive:free-apis')", "invoke('archive:continue-get')", "invoke('archive:continue-set'", "invoke('archive:dashboard')", "invoke('archive:update-status')", "invoke('archive:update-install')", 'onUpdateState', 'updateStatus', 'updateInstall', "send('archive:hub-request')", "on('archive:hub-request'", 'onHubRequest', 'requestHub']) {
@@ -525,9 +540,9 @@ for (const marker of ['api.github.com', 'ArchiveCode-Setup.exe', '/wait-pid=', '
 const bootAgents = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 if (!bootAgents.includes('ggml-large-v3-turbo-q5_0.bin')) fail('renderer sem referencia ao modelo unico de ditado');
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.8.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.8.0)');
+if (finalPkgCheck.version !== '2.9.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.9.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.8.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.8.0)');
+if (runtimePkgCheck.version !== '2.9.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.9.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

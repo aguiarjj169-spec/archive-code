@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.8.0';
+const VERSION = '2.9.0';
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;

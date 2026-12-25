@@ -72,6 +72,64 @@ function saveProvider(config,value){
  }
  return {id,name,models:models.length};
 }
+// Provedores personalizados gravados no Archive (campo providers). A listagem nunca devolve
+// a chave: apenas diz se ha segredo no arquivo ou na pasta archive-secrets. Configuracao
+// corrompida e ignorada para o hub continuar abrindo.
+function configFiles(config){
+ return ['opencode.json','opencode.jsonc'].map(name=>path.join(config,name)).filter(file=>fs.existsSync(file));
+}
+function readConfigObject(file){
+ try{
+  const data=jsonc.parse(fs.readFileSync(file,'utf8'),[],{allowTrailingComma:true,disallowComments:false});
+  return data&&typeof data==='object'&&!Array.isArray(data)?data:{};
+ }catch{return {};}
+}
+function listConfiguredProviders(config){
+ const out=[];const seen=new Set();
+ for(const file of configFiles(config)){
+  const providers=readConfigObject(file).providers;
+  if(!providers||typeof providers!=='object'||Array.isArray(providers))continue;
+  for(const [id,entry] of Object.entries(providers)){
+   if(seen.has(id)||!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+   seen.add(id);
+   const settings=entry.settings&&typeof entry.settings==='object'&&!Array.isArray(entry.settings)?entry.settings:{};
+   const models=entry.models&&typeof entry.models==='object'&&!Array.isArray(entry.models)?Object.keys(entry.models):[];
+   const secretFile=path.join(config,'archive-secrets',id+'.key');
+   out.push({
+    id,
+    name:typeof entry.name==='string'&&entry.name.trim()?entry.name.trim():id,
+    baseURL:typeof settings.baseURL==='string'?settings.baseURL:'',
+    models,
+    modelCount:models.length,
+    hasKey:(typeof settings.apiKey==='string'&&settings.apiKey.length>0)||fs.existsSync(secretFile),
+    custom:id.startsWith('custom-'),
+    file:path.basename(file)
+   });
+  }
+ }
+ return out;
+}
+// Remove um provedor personalizado do Archive e apaga o segredo associado. Entradas fora do
+// padrao custom-* (embutidas ou escritas a mao) nao sao tocadas.
+function removeProvider(config,id){
+ if(typeof id!=='string'||!/^custom-[a-z0-9-]{1,80}$/.test(id))throw Error('Só é possível remover provedores personalizados criados pelo Archive Code.');
+ let removedFrom='';
+ for(const file of configFiles(config).reverse()){
+  const {text,data}=readDocument(file);
+  const providers=data.providers;
+  if(!providers||typeof providers!=='object'||Array.isArray(providers)||!Object.hasOwn(providers,id))continue;
+  const updated=jsonc.applyEdits(text,jsonc.modify(text,['providers',id],undefined,{formattingOptions:{insertSpaces:true,tabSize:2,eol:'\n'}}));
+  const temporary=file+'.archive-provider-tmp';
+  fs.writeFileSync(temporary,updated,{encoding:'utf8',mode:0o600});
+  fs.renameSync(temporary,file);
+  removedFrom=path.basename(file);
+  break;
+ }
+ if(!removedFrom)throw Error('Provedor personalizado não encontrado na configuração.');
+ const secretFile=path.join(config,'archive-secrets',id+'.key');
+ if(fs.existsSync(secretFile))fs.rmSync(secretFile,{force:true});
+ return {id,removed:true,file:removedFrom};
+}
 // Catalogo de APIs gratuitas na nuvem, compativeis com OpenAI. Endpoint e politica de cota
 // mudam com o tempo; a lista de modelos e sempre detectada ao vivo em /models, nunca fixada aqui.
 // kind: 'free' (camada gratuita recorrente), 'trial' (creditos iniciais) ou 'nokey' (sem chave).
@@ -96,4 +154,4 @@ const FREE_PROVIDERS=[
  {id:'aihubmix',name:'AIHubMix',baseURL:'https://aihubmix.com/v1',key:'required',kind:'trial',note:'Créditos de boas-vindas e uma chave única para vários modelos.',signup:'https://console.aihubmix.com/token'}
 ];
 function freeProviders(){return FREE_PROVIDERS.map(p=>({...p}));}
-module.exports={connection,modelIDs,detectModels,saveProvider,freeProviders};
+module.exports={connection,modelIDs,detectModels,saveProvider,listConfiguredProviders,removeProvider,freeProviders};

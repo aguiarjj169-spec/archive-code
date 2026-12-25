@@ -419,6 +419,96 @@ ipcMain.handle('archive:free-apis', async event => {
   return providers.freeProviders();
 });
 
+// Provedores personalizados salvos na configuracao (sem chave) e os que o servico local
+// ja carregou, para o hub mostrar o estado real depois do reload.
+ipcMain.handle('archive:providers-list', async event => {
+  check(event);
+  const custom = providers.listConfiguredProviders(paths.config);
+  let connected = [];
+  try {
+    const result = await api('/api/provider');
+    const list = Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [];
+    connected = list.map(item => ({
+      id: String(item?.id || ''),
+      name: String(item?.name || item?.id || ''),
+      package: String(item?.package || ''),
+      activation: String(item?.activation || '')
+    })).filter(item => item.id);
+  } catch {}
+  return { custom, connected };
+});
+
+ipcMain.handle('archive:remove-provider', async (event, request) => {
+  check(event);
+  const removed = providers.removeProvider(paths.config, request?.id);
+  try { await api('/api/location/reload','POST'); return {...removed, reloadPending:false}; }
+  catch { return {...removed, reloadPending:true}; }
+});
+
+// Skills nativas: lista instalacao + pasta do usuario, abre a pasta e o SKILL.md no editor padrao.
+function skillsFolders() {
+  return {
+    config: path.join(profile, 'skills'),
+    install: path.join(root, 'runtime', 'defaults', 'skills')
+  };
+}
+
+function skillsPayload() {
+  const folders = skillsFolders();
+  const skills = skillsLib.loadSkills(true).map(skill => ({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description,
+    dir: skill.dir,
+    file: skill.file,
+    bytes: skill.bytes,
+    source: skill.dir.startsWith(folders.install) ? 'install' : 'config'
+  }));
+  return {
+    skills,
+    folders: [
+      { id: 'config', label: 'Pasta de skills do usuário', path: folders.config, exists: fs.existsSync(folders.config) },
+      { id: 'install', label: 'Pasta de skills da instalação', path: folders.install, exists: fs.existsSync(folders.install) }
+    ]
+  };
+}
+
+ipcMain.handle('archive:skills-list', async event => {
+  check(event);
+  try { return skillsPayload(); }
+  catch (error) { throw new Error('Não foi possível ler as skills: ' + (error?.message || String(error))); }
+});
+
+ipcMain.handle('archive:open-skills-folder', async (event, request) => {
+  check(event);
+  const folders = skillsFolders();
+  const target = typeof request?.target === 'string' && request.target ? request.target : 'config';
+  let folder;
+  if (target === 'config' || target === 'install') {
+    folder = folders[target];
+    if (target === 'config') fs.mkdirSync(folder, { recursive: true });
+  } else {
+    skillsLib.loadSkills(true);
+    const skill = skillsLib.getSkill(target);
+    if (!skill) throw new Error('Skill não encontrada: ' + target);
+    folder = skill.dir;
+  }
+  if (!folder || !fs.existsSync(folder)) throw new Error('A pasta de skills não existe: ' + (folder || target));
+  const error = await shell.openPath(folder);
+  return { folder, opened: !error, error: error || '' };
+});
+
+ipcMain.handle('archive:open-skill', async (event, request) => {
+  check(event);
+  const id = typeof request?.id === 'string' ? request.id : '';
+  skillsLib.loadSkills(true);
+  const skill = skillsLib.getSkill(id);
+  if (!skill) throw new Error('Skill não encontrada: ' + id);
+  if (!fs.existsSync(skill.file)) throw new Error('SKILL.md ausente em ' + skill.dir);
+  const error = await shell.openPath(skill.file);
+  return { id: skill.id, file: skill.file, folder: skill.dir, opened: !error, error: error || '' };
+});
+
 // Fila de continuacao: prompt que o renderer envia sozinho ao terminar a tarefa atual.
 ipcMain.handle('archive:continue-get', async event => {
   check(event);

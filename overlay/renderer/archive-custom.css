@@ -1,7 +1,7 @@
 @import url('./archive-tokens.css');
 
 /* ================================================================
-   Archive Code v2.8.0 — identidade OLED
+   Archive Code v2.9.0 — identidade OLED
    Preto puro, menta como único acento, foto de fundo limpa, movimento curto.
    ================================================================ */
 
@@ -601,7 +601,7 @@ html[data-archive-compact="true"] .archive-tools .archive-mark { display: none; 
 }
 
 /* ================================================================
-   Archive Code v2.8.0 — fundos animados, hub de Configurações OLED,
+   Archive Code v2.9.0 — fundos animados, hub de Configurações OLED,
    foto limpa, APIs grátis na nuvem e atualização automática (pt-BR)
    ================================================================ */
 
@@ -1010,6 +1010,102 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-free-signup { font: 600 11.5px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-accent-2); text-decoration: none; border-bottom: 1px dashed rgba(127, 227, 212, .4); transition: color .15s ease, border-color .15s ease; }
 .archive-free-signup:hover { color: var(--archive-accent-2-strong); border-bottom-color: var(--archive-accent-2-strong); }
 
+/* ---------- Hub: provedores personalizados e skills (v2.9.0) ---------- */
+.archive-dash-providers { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
+.archive-dash-provider-form { grid-column: 1 / -1; }
+.archive-dash-provider-form label, .archive-dash-card > label, .archive-dash-card > .archive-dash-provider-grid label {
+  display: block; margin: 10px 0 0;
+  font: 600 11.5px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-muted);
+}
+.archive-dash-card input[type="url"], .archive-dash-card input[type="password"] {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px 11px;
+  border: 1px solid var(--archive-oled-line-strong); border-radius: 11px;
+  background: #030405; color: var(--archive-ink);
+  font: 12.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.archive-dash-provider-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; }
+.archive-dash-provider-grid label { margin-top: 0; }
+.archive-dash-provider-hint {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid rgba(240, 198, 140, .38); background: rgba(240, 198, 140, .07);
+  font: 11.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-warn);
+}
+.archive-dash-provider-hint[hidden] { display: none; }
+.archive-dash-provider-feedback { min-height: 17px; margin: 10px 0 0; font: 600 11.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-muted); }
+.archive-dash-provider-feedback[data-kind="ok"] { color: var(--archive-ok); }
+.archive-dash-provider-feedback[data-kind="erro"] { color: var(--archive-danger); }
+.archive-dash-provider-list { display: flex; flex-direction: column; gap: 9px; }
+.archive-dash-provider-item {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 12px 13px; border-radius: 14px;
+  border: 1px solid var(--archive-oled-line);
+  background: rgba(255, 255, 255, .025);
+  transition: border-color .16s ease, background .16s ease;
+}
+.archive-dash-provider-item:hover { border-color: rgba(127, 227, 212, .28); background: rgba(255, 255, 255, .04); }
+.archive-dash-provider-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.archive-dash-provider-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.archive-dash-provider-head strong { font: 700 13px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #f4f8fb; overflow-wrap: anywhere; }
+.archive-dash-provider-head code, .archive-dash-provider-meta code { font: 10.5px/1.35 ui-monospace, Consolas, monospace; color: var(--archive-faint); overflow-wrap: anywhere; }
+.archive-dash-provider-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.archive-dash-provider-details { min-width: 0; }
+.archive-dash-provider-details summary {
+  cursor: pointer; font: 600 11px/1.4 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-accent-2);
+  list-style: none;
+}
+.archive-dash-provider-details summary::-webkit-details-marker { display: none; }
+.archive-dash-provider-details summary::before { content: "+ "; color: var(--archive-faint); }
+.archive-dash-provider-details[open] summary::before { content: "− "; }
+.archive-dash-models { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; max-height: 140px; overflow: auto; }
+.archive-dash-models code {
+  padding: 2px 6px; border-radius: 6px; border: 1px solid var(--archive-oled-line);
+  background: rgba(255, 255, 255, .03); font: 10px/1.4 ui-monospace, Consolas, monospace; color: var(--archive-muted);
+  overflow-wrap: anywhere;
+}
+.archive-free-actions button, .archive-free-actions .archive-free-signup { flex: none; }
+.archive-free-actions button {
+  padding: 7px 11px; border-radius: 10px;
+  border: 1px solid var(--archive-oled-line-strong);
+  background: rgba(255, 255, 255, .045); color: var(--archive-ink);
+  font: 600 11.5px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, transform .1s ease, box-shadow .18s ease, opacity .15s ease;
+}
+.archive-free-actions button:hover { background: rgba(127, 227, 212, .1); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
+.archive-free-actions button:active { transform: translateY(1px) scale(.97); }
+.archive-free-actions button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
+.archive-free-actions button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+.archive-free-actions .archive-primary {
+  border-color: var(--archive-accent-2-line);
+  background: linear-gradient(135deg, rgba(127, 227, 212, .26), rgba(56, 132, 255, .1));
+  color: #f4fffd;
+}
+.archive-free-actions .archive-primary:hover { background: linear-gradient(135deg, rgba(127, 227, 212, .38), rgba(56, 132, 255, .18)); }
+.archive-dash-provider-item .archive-free-actions [data-action="remove-provider"] { margin-left: auto; }
+.archive-dash-provider-item .archive-free-actions [data-action="remove-provider"]:hover { border-color: rgba(255, 143, 143, .5); background: rgba(255, 143, 143, .1); color: var(--archive-danger); box-shadow: none; }
+.archive-dash-provider-catalog { margin-top: 0; }
+.archive-dash-provider-catalog .archive-free-list { margin-top: 10px; }
+
+.archive-dash-skills-head .archive-dash-form-actions { margin-top: 4px; }
+.archive-dash-skills-head .archive-dash-skill-search { margin-top: 6px; }
+.archive-dash-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 11px; margin-top: 14px; }
+.archive-dash-skill {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 13px 14px; border-radius: 15px;
+  border: 1px solid var(--archive-oled-line);
+  background: linear-gradient(180deg, var(--archive-oled-card), var(--archive-oled-card-2));
+  animation: archive-dash-card-in .3s var(--archive-ease) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+  transition: border-color .16s ease, transform .16s ease, box-shadow .18s ease;
+}
+.archive-dash-skill:hover { border-color: rgba(127, 227, 212, .32); transform: translateY(-2px); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.archive-dash-skill[hidden] { display: none !important; }
+.archive-dash-skill-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; }
+.archive-dash-skill-head strong { font: 700 13px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: #f4f8fb; overflow-wrap: anywhere; }
+.archive-dash-skill-id { display: block; font: 10.5px/1.4 ui-monospace, Consolas, monospace; color: var(--archive-faint); overflow-wrap: anywhere; }
+.archive-dash-skill p { margin: 0; font: 11.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-muted); }
+.archive-dash-skill .archive-free-actions { margin-top: 6px; }
+
 /* ---------- Responsivo do hub ---------- */
 @media (max-width: 900px) {
   .archive-dash { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
@@ -1025,9 +1121,12 @@ html[data-archive-background="custom"] #archive-wallpaper {
   .archive-dash-back { white-space: nowrap; }
   .archive-dash-top { padding: 18px 18px 12px; flex-wrap: wrap; align-items: flex-start; }
   .archive-dash-content { padding: 16px 18px 32px; }
+  .archive-dash-providers { grid-template-columns: 1fr; }
+  .archive-dash-provider-grid { grid-template-columns: 1fr; }
+  .archive-dash-skills { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .archive-dash, .archive-dash-card, .archive-dash-agent, .archive-free-item, .archive-dash-avatar, .archive-dash-nav button, .archive-dash-card-progress .archive-dash-bar > span::after, .archive-dash-bar > span, .archive-dash-nav button[data-active="true"]::before { animation: none !important; transition: none !important; }
+  .archive-dash, .archive-dash-card, .archive-dash-agent, .archive-dash-skill, .archive-free-item, .archive-dash-avatar, .archive-dash-nav button, .archive-dash-card-progress .archive-dash-bar > span::after, .archive-dash-bar > span, .archive-dash-nav button[data-active="true"]::before { animation: none !important; transition: none !important; }
   #archive-wallpaper { animation: none !important; }
 }

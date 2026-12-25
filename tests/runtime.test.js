@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.8.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.9.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
@@ -294,7 +294,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.8.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.9.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -321,7 +321,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.8.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.9.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -355,6 +355,30 @@ checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-
 const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, background: 'invalido', backgroundCustom: 42, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const savedDefaults = settings.read();
 checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedDefaults.ipMethod === 'warp' && !('dictationModel' in savedDefaults);
+
+// Provedores personalizados: salvar grava providers.<id> no opencode.json e a chave em archive-secrets;
+// a listagem nunca devolve a chave; removeProvider apaga entrada e segredo e recusa id que nao seja custom-*.
+const providersLib = require(path.join(runtime, 'providers.cjs'));
+const providerConfig = path.join(tmp, 'providers-config');
+fs.mkdirSync(providerConfig, { recursive: true });
+fs.writeFileSync(path.join(providerConfig, 'opencode.json'), JSON.stringify({ providers: { nativo: { name: 'Nativo', models: { a: {} } } } }, null, 2));
+const providerSaved = providersLib.saveProvider(providerConfig, { name: 'Meu Provedor', baseURL: 'https://api.exemplo.test/v1/', apiKey: 'sk-teste-segredo', models: ['modelo-a', 'modelo-b'] });
+const providerList = providersLib.listConfiguredProviders(providerConfig);
+const providerEntry = providerList.find(p => p.id === providerSaved.id);
+const providerSecret = path.join(providerConfig, 'archive-secrets', providerSaved.id + '.key');
+const providerRaw = fs.readFileSync(path.join(providerConfig, 'opencode.json'), 'utf8');
+checks.providersSaved = providerSaved.id.startsWith('custom-meu-provedor-') && fs.existsSync(providerSecret) && fs.readFileSync(providerSecret, 'utf8') === 'sk-teste-segredo'
+  && providerRaw.includes('"providers"') && !providerRaw.includes('sk-teste-segredo') && providerRaw.includes('archive-secrets');
+checks.providersListed = providerList.length === 2 && providerEntry?.name === 'Meu Provedor' && providerEntry.baseURL === 'https://api.exemplo.test/v1' && providerEntry.modelCount === 2 && providerEntry.hasKey === true && providerEntry.custom === true
+  && !JSON.stringify(providerList).includes('sk-teste-segredo') && providerList.some(p => p.id === 'nativo' && p.custom === false && p.hasKey === false);
+let providerRemoveBlocked = false;
+try { providersLib.removeProvider(providerConfig, 'nativo'); } catch { providerRemoveBlocked = true; }
+let providerTraversalBlocked = false;
+try { providersLib.removeProvider(providerConfig, 'custom-../fora'); } catch { providerTraversalBlocked = true; }
+const providerRemoved = providersLib.removeProvider(providerConfig, providerSaved.id);
+const providerAfter = JSON.parse(fs.readFileSync(path.join(providerConfig, 'opencode.json'), 'utf8'));
+checks.providersRemoved = providerRemoveBlocked && providerTraversalBlocked && providerRemoved.removed === true && providerRemoved.file === 'opencode.json'
+  && !fs.existsSync(providerSecret) && !providerAfter.providers[providerSaved.id] && !!providerAfter.providers.nativo && providersLib.listConfiguredProviders(providerConfig).length === 1;
 
 // Biblioteca de jailbreaks: seed da pasta do projeto, save/read/activate/deactivate e bloco unico no AGENTS.md.
 const { createLibrary } = require(path.join(runtime, 'jailbreaks.cjs'));
@@ -464,6 +488,12 @@ checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.include
 checks.dashboardCss = customCss.includes('.archive-dash') && customCss.includes('.archive-dash-side') && customCss.includes('.archive-dash-main') && customCss.includes('.archive-wordmark') && customCss.includes('.archive-free-item')
   && customCss.includes('html[data-archive-background="aurora"]') && customCss.includes('html[data-archive-background="nebula"]') && customCss.includes('html[data-archive-background="grid"]') && customCss.includes('html[data-archive-background="mono"]') && customCss.includes('html[data-archive-background="custom"]')
   && customCss.includes('animation: archive-aurora') && customCss.includes('animation: archive-nebula') && customCss.includes('@media (prefers-reduced-motion: reduce)') && /html\s*\{\s*background:\s*#000/.test(customCss);
+checks.hubProvidersSkills = customJs.includes("['providers', 'Provedores'") && customJs.includes("['skills', 'Skills'") && customJs.includes('function providersTemplate') && customJs.includes('function skillsTemplate')
+  && customJs.includes('data-action="save-provider"') && customJs.includes('data-action="detect-models"') && customJs.includes('data-action="use-free"') && customJs.includes('data-action="remove-provider"') && customJs.includes('data-action="open-skills-folder"') && customJs.includes('data-action="open-skill"')
+  && customJs.includes('api.providersList') && customJs.includes('api.skillsList') && customJs.includes('api.openSkillsFolder') && customJs.includes('api.openSkill') && customJs.includes('api.removeProvider') && customJs.includes('api.freeApis') && customJs.includes('PROVIDER_KEY_PLACEHOLDER')
+  && mainCustom.includes("ipcMain.handle('archive:providers-list'") && mainCustom.includes("ipcMain.handle('archive:remove-provider'") && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:open-skills-folder'") && mainCustom.includes("ipcMain.handle('archive:open-skill'") && mainCustom.includes('listConfiguredProviders') && mainCustom.includes('providers.removeProvider') && mainCustom.includes('skillsLib.loadSkills(true)') && mainCustom.includes('skillsLib.getSkill(')
+  && preloadIndex.includes("invoke('archive:providers-list')") && preloadIndex.includes("invoke('archive:remove-provider'") && preloadIndex.includes("invoke('archive:skills-list')") && preloadIndex.includes("invoke('archive:open-skills-folder'") && preloadIndex.includes("invoke('archive:open-skill'") && preloadIndex.includes('providersList:') && preloadIndex.includes('removeProvider:') && preloadIndex.includes('skillsList:') && preloadIndex.includes('openSkillsFolder:') && preloadIndex.includes('openSkill:')
+  && customCss.includes('.archive-dash-providers') && customCss.includes('.archive-dash-provider-item') && customCss.includes('.archive-dash-provider-feedback') && customCss.includes('.archive-dash-skills') && customCss.includes('.archive-dash-skill') && customCss.includes('.archive-dash-skill-search');
 checks.autocorrect = customJs.includes('AUTOCORRECT') && customJs.includes('autocorrectAtCaret') && customJs.includes("insertText") && customJs.includes('archiveAutocorrect') && customJs.includes("'off'") && customJs.includes('[data-mention]') && customJs.includes('archive-dash-autocorrect');
 checks.continuation = customJs.includes('checkContinuation') && customJs.includes('setInterval(checkContinuation') && customJs.includes('archive-dash-continue-enabled') && customJs.includes('archive-dash-continue-prompt') && customJs.includes('AUTO_WARP_LIMIT');
 checks.autoUpdateGithub = updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('/wait-pid=') && updatesMain.includes('sha256') && updatesMain.includes('ARCHIVE_DISABLE_UPDATE') && updatesMain.includes('pickRelease') && updatesMain.includes('archive:update-state') && updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('/silent') && updatesMain.includes('/no-launch')

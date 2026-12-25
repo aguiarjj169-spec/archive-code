@@ -1380,7 +1380,9 @@
   // ---------------------------------------------------------------- Configurações (hub OLED)
   const DASH_VIEWS = [
     ['overview', 'Geral', '◈'],
+    ['providers', 'Provedores', '◆'],
     ['agents', 'Agentes', '⬡'],
+    ['skills', 'Skills', '✦'],
     ['tasks', 'Tarefas', '✓'],
     ['notes', 'Notas', '✎'],
     ['activity', 'Atividade', '◷'],
@@ -1397,6 +1399,20 @@
   let updateNotified = '';
   const activityFeed = [];
   let autoWarpState = false;
+  // Estado do hub para provedores e skills (carregado no refreshDashboard).
+  let providerData = null;
+  let providerCatalog = null;
+  let providerNotice = { text: '', kind: '' };
+  let providerBusy = false;
+  let providerPickedFree = null;
+  let skillsData = null;
+  let skillFilter = '';
+  const PROVIDER_KEY_PLACEHOLDER = 'Cole a API key do provedor (ou deixe vazio em provedores sem chave)';
+
+  function cleanIpcMessage(error) {
+    const text = String(error?.message || error || '');
+    return text.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '').trim() || 'Falha inesperada.';
+  }
 
   function logActivity(text) {
     activityFeed.unshift({ text, at: Date.now() });
@@ -1437,7 +1453,7 @@
           ${DASH_VIEWS.map(([id, label, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${label}</span></button>`).join('')}
         </nav>
         <div class="archive-dash-sidefoot">
-          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.8.0')}</span>
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.9.0')}</span>
           <button type="button" class="archive-dash-back">Voltar ao chat</button>
         </div>
       </aside>
@@ -1483,16 +1499,22 @@
     if (dashLoading) return;
     dashLoading = true;
     try {
-      const [data, upd, autoWarp, cont] = await Promise.all([
+      const [data, upd, autoWarp, cont, providerState, skillState, catalog] = await Promise.all([
         api.dashboard ? api.dashboard() : Promise.resolve(null),
         api.updateStatus ? api.updateStatus() : Promise.resolve(updateState),
         api.autoWarpGet ? api.autoWarpGet() : Promise.resolve(null),
-        api.continueGet ? api.continueGet() : Promise.resolve(null)
+        api.continueGet ? api.continueGet() : Promise.resolve(null),
+        api.providersList ? api.providersList().catch(error => ({ custom: [], connected: [], error: cleanIpcMessage(error) })) : Promise.resolve(null),
+        api.skillsList ? api.skillsList().catch(error => ({ error: cleanIpcMessage(error) })) : Promise.resolve(null),
+        api.freeApis ? api.freeApis().catch(() => null) : Promise.resolve(null)
       ]);
       if (data) dashData = data;
       if (upd) updateState = upd;
       if (autoWarp) autoWarpState = autoWarp.enabled === true;
       if (cont) continuation = { ...continuation, ...cont };
+      if (providerState) providerData = providerState;
+      if (skillState) skillsData = skillState;
+      if (Array.isArray(catalog) && catalog.length) providerCatalog = catalog;
       if (showToast) toast('Configurações atualizadas.', 3000);
       renderDashboard();
     } catch (error) {
@@ -1522,6 +1544,7 @@
       { label: 'Prompt de continuação definido', done: !!continuation.prompt.trim() },
       { label: 'Fila de continuação ativa', done: !!continuation.enabled },
       { label: 'Auto WARP ligado', done: !!autoWarpState },
+      { label: 'Provedor conectado ou personalizado salvo', done: (providerData?.connected?.length || 0) > 0 || (providerData?.custom?.length || 0) > 0 },
       { label: 'Versão em dia', done: !!updateState && ['up-to-date', 'checking', 'idle'].includes(updateState.phase) }
     ];
     const pct = Math.round(steps.filter(step => step.done).length / steps.length * 100);
@@ -1536,6 +1559,16 @@
           <div class="archive-dash-card-head"><h3>Agentes por etapa</h3><span class="archive-dash-chip">${agents.length}</span></div>
           <div class="archive-dash-avatars">${agents.slice(0, 12).map((agent, i) => `<span class="archive-dash-avatar" style="--i:${i}" title="${escHtml(agent.name)} — ${escHtml(agent.description)}">${escHtml(initialsOf(agent.name))}</span>`).join('') || '<span class="archive-dash-empty">Nenhum agente encontrado.</span>'}</div>
           <button type="button" class="archive-dash-link" data-goto="agents">Ver todos os agentes →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Provedores</h3><span class="archive-dash-chip">${(providerData?.connected?.length || 0) + (providerData?.custom?.length || 0)}</span></div>
+          <p class="archive-dash-text">${providerData?.connected?.length || 0} conectado(s) no serviço · ${providerData?.custom?.length || 0} personalizado(s) salvo(s) · ${providerCatalog?.length || 0} APIs grátis no catálogo.</p>
+          <button type="button" class="archive-dash-link" data-goto="providers">Gerenciar provedores →</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Skills</h3><span class="archive-dash-chip">${skillsData?.skills?.length || 0}</span></div>
+          <p class="archive-dash-text">${skillsData?.skills?.length || 0} skills nativas carregadas de runtime/defaults/skills e da pasta do usuário.</p>
+          <button type="button" class="archive-dash-link" data-goto="skills">Ver skills e abrir a pasta →</button>
         </article>
         <article class="archive-dash-card">
           <div class="archive-dash-card-head"><h3>Fila de continuação</h3><span class="archive-dash-state" data-on="${!!continuation.enabled}">${continuation.enabled ? 'Ativa' : 'Em espera'}</span></div>
@@ -1576,6 +1609,143 @@
           <p>${escHtml(agent.description || 'Agente do Archive Code.')}</p>
         </div>
       </article>`).join('')}</div>`;
+  }
+
+  function providerBadges(provider) {
+    if (provider.key === 'none') return ['sem chave', 'grátis'];
+    if (provider.kind === 'trial') return ['créditos iniciais'];
+    if (provider.freeOnly) return ['grátis', 'só :free'];
+    if (provider.kind === 'free') return ['grátis'];
+    return ['chave grátis'];
+  }
+
+  function providersTemplate() {
+    const custom = Array.isArray(providerData?.custom) ? providerData.custom : [];
+    const connected = Array.isArray(providerData?.connected) ? providerData.connected : [];
+    const catalog = Array.isArray(providerCatalog) ? providerCatalog : [];
+    const listError = providerData?.error ? `<p class="archive-dash-empty">Não foi possível listar os provedores: ${escHtml(providerData.error)}</p>` : '';
+    const customCards = custom.map(item => {
+      const models = Array.isArray(item.models) ? item.models : [];
+      const preview = models.slice(0, 48).map(model => `<code>${escHtml(model)}</code>`).join('');
+      const more = models.length > 48 ? `<code>+${models.length - 48} modelos</code>` : '';
+      return `
+        <article class="archive-dash-provider-item" data-id="${escHtml(item.id)}">
+          <div class="archive-dash-provider-head">
+            <div><strong>${escHtml(item.name)}</strong><code>${escHtml(item.id)}</code></div>
+            <span class="archive-dash-chip">${escHtml(item.modelCount)} modelo${item.modelCount === 1 ? '' : 's'}</span>
+          </div>
+          <code class="archive-free-url">${escHtml(item.baseURL || 'sem Base URL')}</code>
+          <div class="archive-dash-provider-meta">
+            <span class="archive-free-badge" data-kind="${item.hasKey ? 'chave salva' : 'sem chave'}">${item.hasKey ? 'chave salva' : 'sem chave'}</span>
+            ${models.length ? `<details class="archive-dash-provider-details"><summary>Ver modelos (${models.length})</summary><div class="archive-dash-models">${preview}${more}</div></details>` : ''}
+          </div>
+          <div class="archive-free-actions">
+            <button type="button" data-action="remove-provider" data-id="${escHtml(item.id)}" data-name="${escHtml(item.name)}">Remover</button>
+          </div>
+        </article>`;
+    }).join('');
+    const connectedList = connected.length
+      ? `<ul class="archive-dash-list">${connected.map(item => `<li><span><strong>${escHtml(item.name)}</strong> <code>${escHtml(item.id)}</code></span><small>${escHtml(item.activation || 'conectado')}</small></li>`).join('')}</ul>`
+      : '<p class="archive-dash-empty">O serviço local não informou provedores conectados. Abra o app e conecte um provedor abaixo.</p>';
+    const catalogHtml = catalog.length
+      ? `<div class="archive-free-list">${catalog.map((provider, index) => `
+          <article class="archive-free-item" data-id="${escHtml(provider.id)}" style="--i:${index}">
+            <div class="archive-free-item-head">
+              <strong>${escHtml(provider.name)}</strong>
+              <span class="archive-free-badges">${providerBadges(provider).map(badge => `<span class="archive-free-badge" data-kind="${escHtml(badge)}">${escHtml(badge)}</span>`).join('')}</span>
+            </div>
+            <p class="archive-free-note">${escHtml(provider.note || '')}</p>
+            <code class="archive-free-url">${escHtml(provider.baseURL || '')}</code>
+            <div class="archive-free-actions">
+              <button type="button" class="archive-primary" data-action="use-free" data-index="${index}">Usar este</button>
+              ${provider.signup ? `<a class="archive-free-signup" href="${escHtml(provider.signup)}" target="_blank" rel="noreferrer">Criar chave ↗</a>` : ''}
+            </div>
+          </article>`).join('')}</div>`
+      : '<p class="archive-dash-empty">Catálogo de APIs grátis indisponível neste momento. Clique em Atualizar no topo do hub.</p>';
+    return `
+      <div class="archive-dash-providers">
+        <section class="archive-dash-card archive-dash-provider-form">
+          <div class="archive-dash-card-head"><h3>Adicionar provedor personalizado</h3><span class="archive-dash-chip">OpenAI compatível</span></div>
+          <p class="archive-dash-text">Qualquer endpoint compatível com OpenAI. A API key fica em <code>archive-secrets</code> na pasta de configuração, fora do JSON; o serviço local recarrega ao salvar.</p>
+          <div class="archive-dash-provider-grid">
+            <label>Nome<input type="text" class="archive-dash-provider-name" maxlength="100" placeholder="Meu provedor" autocomplete="off"></label>
+            <label>Base URL<input type="url" class="archive-dash-provider-url" placeholder="https://api.exemplo.com/v1" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <label>API key<input type="password" class="archive-dash-provider-key" autocomplete="new-password" placeholder="${PROVIDER_KEY_PLACEHOLDER}"></label>
+          <p class="archive-dash-provider-hint" hidden></p>
+          <div class="archive-dash-form-actions">
+            <button type="button" data-action="detect-models">Detectar modelos</button>
+            <span class="archive-dash-note">Consulta o endpoint <code>/models</code> com a Base URL e a chave informadas.</span>
+          </div>
+          <label>Modelos (um ID por linha)<textarea class="archive-dash-provider-models" rows="4" spellcheck="false" placeholder="Detecte os modelos ou informe um ID por linha"></textarea></label>
+          <p class="archive-dash-provider-feedback" role="status" aria-live="polite" data-kind="${escHtml(providerNotice.kind)}">${escHtml(providerNotice.text)}</p>
+          <div class="archive-dash-form-actions">
+            <button type="button" class="archive-primary" data-action="save-provider">Salvar provedor</button>
+            <button type="button" data-action="clear-provider-form">Limpar formulário</button>
+          </div>
+        </section>
+        <section class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Conectados no serviço</h3><span class="archive-dash-chip">${connected.length}</span></div>
+          ${connectedList}
+          <p class="archive-dash-note" style="margin-top:10px">Provedores e modelos disponíveis no seletor do compositor. Salvar ou remover um provedor recarrega o serviço local automaticamente.</p>
+        </section>
+        <section class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>Provedores personalizados salvos</h3><span class="archive-dash-chip">${custom.length}</span></div>
+          ${listError}
+          ${custom.length ? `<div class="archive-dash-provider-list">${customCards}</div>` : '<p class="archive-dash-empty">Nenhum provedor personalizado salvo ainda. Preencha o formulário acima ou clique em "Usar este" em uma API grátis do catálogo.</p>'}
+        </section>
+      </div>
+      <section class="archive-dash-card archive-dash-provider-catalog">
+        <div class="archive-dash-card-head"><h3>APIs grátis na nuvem</h3><span class="archive-dash-chip">${catalog.length || '…'}</span></div>
+        <p class="archive-dash-text">Camada grátis recorrente, créditos iniciais ou endpoint sem chave. Clique em "Usar este" para preencher o formulário acima, crie a chave no link do provedor e detecte os modelos ao vivo em <code>/models</code>.</p>
+        ${catalogHtml}
+      </section>`;
+  }
+
+  function skillsTemplate() {
+    if (skillsData?.error) {
+      return `<section class="archive-dash-card"><div class="archive-dash-card-head"><h3>Skills</h3></div><p class="archive-dash-empty">Não foi possível ler as skills: ${escHtml(skillsData.error)}</p></section>`;
+    }
+    const folders = Array.isArray(skillsData?.folders) ? skillsData.folders : [];
+    const skills = Array.isArray(skillsData?.skills) ? skillsData.skills : [];
+    const folderButton = (id, label) => {
+      const folder = folders.find(item => item.id === id);
+      if (!folder) return '';
+      return `<button type="button" data-action="open-skills-folder" data-target="${escHtml(id)}" title="${escHtml(folder.path)}">${escHtml(label)}</button>`;
+    };
+    const cards = skills.map((skill, index) => {
+      const description = String(skill.description || '');
+      const short = description.length > 240 ? description.slice(0, 237) + '…' : description;
+      const haystack = ((skill.id || '') + ' ' + (skill.name || '') + ' ' + description).toLowerCase();
+      return `
+        <article class="archive-dash-skill" role="listitem" data-id="${escHtml(skill.id)}" data-source="${escHtml(skill.source || '')}" data-search="${escHtml(haystack)}" style="--i:${Math.min(index, 12)}">
+          <div class="archive-dash-skill-head">
+            <strong>${escHtml(skill.name || skill.id)}</strong>
+            <span class="archive-dash-chip">${skill.source === 'config' ? 'usuário' : 'instalação'}</span>
+          </div>
+          <code class="archive-dash-skill-id">${escHtml(skill.id)} · ${Math.max(1, Math.round((Number(skill.bytes) || 0) / 1024))} KB</code>
+          <p title="${escHtml(description)}">${escHtml(short || 'Sem descrição no frontmatter.')}</p>
+          <div class="archive-free-actions">
+            <button type="button" data-action="open-skill" data-id="${escHtml(skill.id)}">Abrir SKILL.md</button>
+            <button type="button" data-action="open-skill-folder" data-id="${escHtml(skill.id)}">Abrir pasta</button>
+          </div>
+        </article>`;
+    }).join('');
+    return `
+      <section class="archive-dash-card archive-dash-skills-head">
+        <div class="archive-dash-card-head"><h3>Skills nativas</h3><span class="archive-dash-chip">${skills.length}</span></div>
+        <p class="archive-dash-text">${skills.length} skills carregadas de <code>runtime/defaults/skills</code> e de <code>~/.config/archive/skills</code>. Abra a pasta direto no Explorer ou abra o SKILL.md no editor padrão para inspecionar e editar.</p>
+        <div class="archive-dash-form-actions">
+          ${folderButton('config', 'Abrir pasta das skills (usuário)')}
+          ${folderButton('install', 'Abrir pasta da instalação')}
+        </div>
+        ${folders.length ? `<p class="archive-dash-path">${folders.map(folder => escHtml(folder.path)).join('  ·  ')}</p>` : ''}
+        <label>Buscar skill
+          <input type="text" class="archive-dash-skill-search" placeholder="Filtre por nome, id ou descrição…" autocomplete="off" spellcheck="false" value="${escHtml(skillFilter)}">
+        </label>
+        <p class="archive-dash-note archive-dash-skill-count" aria-live="polite">${skills.length} de ${skills.length} skills</p>
+      </section>
+      ${skills.length ? `<div class="archive-dash-skills" role="list">${cards}</div>` : '<p class="archive-dash-empty">Nenhuma skill encontrada nas pastas de skills.</p>'}`;
   }
 
   function tasksTemplate() {
@@ -1694,7 +1864,7 @@
     return `
       <section class="archive-dash-card archive-dash-updates">
         <div class="archive-dash-card-head"><h3>Atualizações</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${state.hasUpdate ? 'Disponível' : (state.phase === 'up-to-date' ? 'Em dia' : '—')}</span></div>
-        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.8.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.9.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
         <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
         ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
         <div class="archive-dash-form-actions">
@@ -1707,7 +1877,9 @@
   }
 
   function viewTemplate(view) {
+    if (view === 'providers') return providersTemplate();
     if (view === 'agents') return agentsTemplate();
+    if (view === 'skills') return skillsTemplate();
     if (view === 'tasks') return tasksTemplate();
     if (view === 'notes') return notesTemplate();
     if (view === 'activity') return activityTemplate();
@@ -1909,6 +2081,206 @@
       } catch (error) { toast('Atualização: ' + (error?.message || String(error)), 9000); }
       finally { renderDashboard(); }
     });
+
+    // Provedores personalizados e catálogo de APIs grátis dentro do hub.
+    const providerForm = () => {
+      const root = content.querySelector('.archive-dash-provider-form');
+      if (!root) return null;
+      return {
+        root,
+        name: root.querySelector('.archive-dash-provider-name'),
+        url: root.querySelector('.archive-dash-provider-url'),
+        key: root.querySelector('.archive-dash-provider-key'),
+        models: root.querySelector('.archive-dash-provider-models'),
+        hint: root.querySelector('.archive-dash-provider-hint'),
+        feedback: root.querySelector('.archive-dash-provider-feedback'),
+        detect: root.querySelector('[data-action="detect-models"]'),
+        save: root.querySelector('[data-action="save-provider"]')
+      };
+    };
+    const setProviderFeedback = (text, kind = '') => {
+      providerNotice = { text, kind };
+      const form = providerForm();
+      if (!form) return;
+      form.feedback.textContent = text;
+      form.feedback.dataset.kind = kind;
+    };
+    const setProviderBusy = busy => {
+      providerBusy = busy;
+      const form = providerForm();
+      if (!form) return;
+      for (const button of [form.detect, form.save]) if (button) button.disabled = busy;
+    };
+    const providerValues = form => ({
+      name: (form.name?.value || '').trim(),
+      baseURL: (form.url?.value || '').trim(),
+      apiKey: (form.key?.value || '').trim(),
+      modelsText: form.models?.value || ''
+    });
+    const detectProviderModels = async form => {
+      const { baseURL, apiKey } = providerValues(form);
+      if (!baseURL) throw Error('Informe a Base URL antes de detectar os modelos.');
+      setProviderFeedback('Consultando /models…');
+      const result = await api.detectModels({ baseURL, apiKey });
+      if (!form.root.isConnected) throw Error('A tela mudou durante a detecção. Abra Provedores e detecte de novo.');
+      const models = Array.isArray(result?.models) ? result.models : [];
+      form.models.value = models.join('\n');
+      setProviderFeedback(models.length + ' modelo(s) encontrado(s). Revise a lista e clique em Salvar provedor.');
+      return models;
+    };
+    const refreshProviders = async () => {
+      if (!api.providersList) return;
+      try {
+        const data = await api.providersList();
+        if (data) providerData = data;
+      } catch (error) {
+        providerData = { custom: [], connected: [], error: cleanIpcMessage(error) };
+      }
+    };
+    action('detect-models', async () => {
+      if (providerBusy) return;
+      const form = providerForm();
+      if (!form) return;
+      setProviderBusy(true);
+      try { await detectProviderModels(form); }
+      catch (error) { setProviderFeedback(cleanIpcMessage(error), 'erro'); }
+      finally { setProviderBusy(false); }
+    });
+    action('save-provider', async () => {
+      if (providerBusy) return;
+      const form = providerForm();
+      if (!form) return;
+      const values = providerValues(form);
+      if (!values.name) return setProviderFeedback('Informe um nome para o provedor.', 'erro');
+      if (!values.baseURL) return setProviderFeedback('Informe a Base URL do provedor.', 'erro');
+      setProviderBusy(true);
+      try {
+        let models = values.modelsText.split(/\r?\n/).map(id => id.trim()).filter(Boolean);
+        if (!models.length) models = await detectProviderModels(form);
+        setProviderFeedback('Salvando provedor…');
+        const saved = await api.saveProvider({ name: values.name, baseURL: values.baseURL, apiKey: values.apiKey, models });
+        logActivity('Provedor personalizado salvo: ' + saved.name + ' (' + saved.models + ' modelos).');
+        providerNotice = {
+          text: saved.reloadPending
+            ? 'Provedor salvo. Reabra o Archive Code para carregar os modelos.'
+            : 'Provedor salvo. Os modelos já estão disponíveis no seletor.',
+          kind: 'ok'
+        };
+        toast(providerNotice.text, 6000);
+        await refreshProviders();
+        renderDashboard();
+      } catch (error) {
+        setProviderFeedback(cleanIpcMessage(error), 'erro');
+      } finally {
+        setProviderBusy(false);
+      }
+    });
+    action('clear-provider-form', () => {
+      const form = providerForm();
+      if (!form) return;
+      if (form.name) form.name.value = '';
+      if (form.url) form.url.value = '';
+      if (form.key) { form.key.value = ''; form.key.placeholder = PROVIDER_KEY_PLACEHOLDER; }
+      if (form.models) form.models.value = '';
+      if (form.hint) { form.hint.hidden = true; form.hint.textContent = ''; }
+      providerPickedFree = null;
+      setProviderFeedback('');
+    });
+    action('use-free', button => {
+      const provider = Array.isArray(providerCatalog) ? providerCatalog[Number(button.dataset.index)] : null;
+      const form = providerForm();
+      if (!provider || !form) return;
+      providerPickedFree = provider.id;
+      form.name.value = String(provider.name || '').slice(0, 100);
+      form.url.value = String(provider.baseURL || '');
+      form.key.value = '';
+      form.key.placeholder = provider.key === 'none' ? 'Sem chave — deixe vazio para este provedor' : 'Cole a API key do provedor';
+      form.models.value = '';
+      if (String(provider.baseURL || '').includes('{account_id}')) {
+        form.hint.textContent = 'Troque {account_id} pelo ID da sua conta Cloudflare, visível no painel do Workers AI.';
+        form.hint.hidden = false;
+      } else {
+        form.hint.hidden = true;
+        form.hint.textContent = '';
+      }
+      setProviderFeedback(provider.key === 'none'
+        ? 'Provedor sem chave preenchido. Clique em Detectar modelos e depois em Salvar provedor.'
+        : 'Provedor preenchido. Cole a API key (crie no link "Criar chave" se precisar), ajuste a Base URL se preciso e clique em Detectar modelos.');
+      form.root.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      (provider.key === 'none' ? form.detect : form.key)?.focus();
+    });
+    action('remove-provider', async button => {
+      const id = button.dataset.id || '';
+      const name = button.dataset.name || id;
+      if (!id) return;
+      if (!window.confirm('Remover o provedor "' + name + '"? A chave salva em archive-secrets também é apagada.')) return;
+      button.disabled = true;
+      try {
+        const result = await api.removeProvider({ id });
+        const message = result?.reloadPending
+          ? 'Provedor removido. Reabra o Archive Code para atualizar o seletor.'
+          : 'Provedor removido e serviço recarregado.';
+        logActivity('Provedor removido: ' + name + '.');
+        toast(message, 6000);
+        providerNotice = { text: '', kind: '' };
+        await refreshProviders();
+        renderDashboard();
+      } catch (error) { toast('Remover provedor: ' + cleanIpcMessage(error), 9000); button.disabled = false; }
+    });
+
+    // Skills: busca local e abertura de pasta/arquivo pelo sistema.
+    const skillSearch = content.querySelector('.archive-dash-skill-search');
+    if (skillSearch) {
+      const normalize = text => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const applySkillFilter = () => {
+        skillFilter = skillSearch.value;
+        const terms = normalize(skillFilter).split(/\s+/).filter(Boolean);
+        let visible = 0;
+        content.querySelectorAll('.archive-dash-skill').forEach(card => {
+          const hay = normalize(card.dataset.search || '');
+          const match = terms.every(term => hay.includes(term));
+          card.hidden = !match;
+          if (match) visible++;
+        });
+        const total = Array.isArray(skillsData?.skills) ? skillsData.skills.length : 0;
+        const counter = content.querySelector('.archive-dash-skill-count');
+        if (counter) counter.textContent = visible + ' de ' + total + ' skills' + (terms.length ? ' · filtro: ' + skillFilter.trim() : '');
+      };
+      skillSearch.oninput = applySkillFilter;
+      if (skillFilter) {
+        applySkillFilter();
+        skillSearch.focus();
+        try { skillSearch.setSelectionRange(skillSearch.value.length, skillSearch.value.length); } catch {}
+      }
+    }
+    action('open-skills-folder', async button => {
+      const target = button.dataset.target || 'config';
+      try {
+        const result = await api.openSkillsFolder({ target });
+        if (result?.opened) logActivity('Pasta de skills aberta: ' + result.folder + '.');
+        if (result?.opened) toast('Pasta aberta: ' + result.folder, 6000);
+        else toast('Não foi possível abrir a pasta: ' + (result?.error || 'o sistema não confirmou a abertura.'), 9000);
+      } catch (error) { toast('Abrir pasta das skills: ' + cleanIpcMessage(error), 9000); }
+    });
+    action('open-skill-folder', async button => {
+      try {
+        const result = await api.openSkillsFolder({ target: button.dataset.id });
+        if (result?.opened) logActivity('Pasta da skill aberta: ' + result.folder + '.');
+        if (result?.opened) toast('Pasta aberta: ' + result.folder, 6000);
+        else toast('Não foi possível abrir a pasta: ' + (result?.error || 'o sistema não confirmou a abertura.'), 9000);
+      } catch (error) { toast('Abrir pasta da skill: ' + cleanIpcMessage(error), 9000); }
+    });
+    action('open-skill', async button => {
+      try {
+        const result = await api.openSkill({ id: button.dataset.id });
+        if (result?.opened) {
+          logActivity('SKILL.md aberto: ' + result.id + '.');
+          toast('SKILL.md aberto: ' + result.file, 6000);
+        } else {
+          toast('Não foi possível abrir o SKILL.md: ' + (result?.error || 'o editor padrão recusou o arquivo.'), 9000);
+        }
+      } catch (error) { toast('Abrir SKILL.md: ' + cleanIpcMessage(error), 9000); }
+    });
   }
 
   function renderDashboard() {
@@ -1925,7 +2297,7 @@
     if (title) title.textContent = view[1];
     if (sub) sub.textContent = dashView === 'overview'
       ? (dashData?.projectDir || 'Projeto ativo') + (dashData?.mcp ? ' · MCP único: ' + dashData.mcp : '')
-      : view[1] + ' · Archive Code v' + (dashData?.version || '2.8.0');
+      : view[1] + ' · Archive Code v' + (dashData?.version || '2.9.0');
     const content = el.querySelector('.archive-dash-content');
     if (!content) return;
     content.dataset.view = dashView;
