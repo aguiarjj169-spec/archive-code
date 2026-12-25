@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.10.0';
+const VERSION = '2.11.0';
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
@@ -186,7 +186,9 @@ function initialize(paths) {
   // Semeia a partir da configuracao canonica existente do OpenCode. Nunca sobrescreve.
   // Configs com provedores/APIs (config.json, opencode.json, opencode.jsonc) nao sao herdadas:
   // o Archive Code nasce sem nenhum provedor conectado; o usuario conecta o dele.
-  for (const name of ['cli.json', 'tui.json', 'agents', 'skills']) {
+  // Skills nao entram no seed: as padrao ficam so na instalacao (runtime/defaults/skills) e
+  // sao lidas pelo MCP archive-skills; copia-las para a config inflava o system prompt do CLI.
+  for (const name of ['cli.json', 'tui.json', 'agents']) {
     copyMissing(path.join(paths.seedConfig, name), path.join(paths.config, name));
   }
 
@@ -222,19 +224,30 @@ function initialize(paths) {
   for (const legacy of LEGACY_THEME_FILES) {
     fs.rmSync(path.join(paths.config, 'themes', legacy), { force: true });
   }
-  // Skills do Archive Code sao autoritativas: atualizam versoes antigas sem apagar arquivos extras.
-  copyOverwrite(path.join(defaults, 'skills'), path.join(paths.config, 'skills'));
-  // Indice da pasta do usuario/config (o da instalacao vem pronto do build). Sem ele cada
-  // processo do MCP releria os 2.4 mil SKILL.md; o loadSkills valida mtime por arquivo.
+  // Skills padrao ficam so em runtime/defaults/skills e sao lidas pelo MCP archive-skills.
+  // Copias integrais gravadas em config/skills por builds ate 2.10.0 sao podadas (o CLI
+  // varre config/skills e injetava as 2.406 skills no system prompt, estourando o
+  // contexto); skills proprias ou editadas pelo usuario ficam intactas e mantem o indice.
   const configSkillsDir = path.join(paths.config, 'skills');
   const configSkillsIndex = path.join(paths.config, 'skills-index.json');
-  let configIndexStale = !fs.existsSync(configSkillsIndex);
-  if (!configIndexStale) {
-    try { configIndexStale = fs.statSync(configSkillsIndex).mtimeMs < fs.statSync(configSkillsDir).mtimeMs; } catch { configIndexStale = true; }
-  }
-  if (configIndexStale) {
-    try { require('./archive-skills.cjs').writeSkillsIndex(configSkillsIndex, configSkillsDir); } catch {}
-  }
+  try {
+    const skillsLib = require('./archive-skills.cjs');
+    skillsLib.pruneDefaultSkills(path.join(defaults, 'skills'), configSkillsDir);
+    let remaining = 0;
+    if (fs.existsSync(configSkillsDir)) {
+      remaining = fs.readdirSync(configSkillsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && fs.existsSync(path.join(configSkillsDir, entry.name, 'SKILL.md'))).length;
+      if (!remaining && fs.readdirSync(configSkillsDir).length === 0) fs.rmdirSync(configSkillsDir);
+    }
+    if (remaining > 0 && fs.existsSync(configSkillsDir)) {
+      let configIndexStale = !fs.existsSync(configSkillsIndex);
+      if (!configIndexStale) {
+        try { configIndexStale = fs.statSync(configSkillsIndex).mtimeMs < fs.statSync(configSkillsDir).mtimeMs; } catch { configIndexStale = true; }
+      }
+      if (configIndexStale) skillsLib.writeSkillsIndex(configSkillsIndex, configSkillsDir);
+    } else {
+      fs.rmSync(configSkillsIndex, { force: true });
+    }
+  } catch {}
   for (const legacy of LEGACY_PLUGIN_FILES) {
     fs.rmSync(path.join(paths.config, 'plugins', legacy), { force: true });
   }

@@ -474,13 +474,16 @@
   }
 
   // ---------------------------------------------------------------- Auto WARP
-  // Ao aparecer a mensagem de limite grátis no chat (linha Error no fim da timeline) com o
-  // toggle ligado: fecha o aviso de upsell, troca o IP do Cloudflare WARP e envia a
-  // continuação pelo compositor. Qualquer etapa que ainda não esteja pronta só reagenda a
-  // tentativa: o ciclo insiste até a mensagem sair, ou até o toggle ser desligado.
-  // O estado do toggle fica gravado no perfil (main).
+  // Ao aparecer a mensagem de limite grátis no chat (linhas Error/Notice recentes da timeline,
+  // depuis da última mensagem do usuário) com o toggle ligado: fecha o aviso de upsell, troca
+  // o IP do Cloudflare WARP e envia a continuação pelo compositor. Qualquer etapa que ainda não
+  // esteja pronta só reagenda a tentativa: o ciclo insiste até a mensagem sair, ou até o toggle
+  // ser desligado. O estado do toggle fica gravado no perfil (main).
   const AUTO_WARP_MESSAGE = 'Continue de onde você parou. Retome exatamente a tarefa anterior do ponto em que foi interrompida e siga até concluir.';
-  const AUTO_WARP_LIMIT = /Voc[eê] usou as mensagens gratuitas de hoje|Limite de uso gratuito excedido|Limite gratuito atingido|FreeUsageLimitError|You['’]ve used today['’]s free messages|Free limit reached|Free usage exceeded/i;
+  // Além dos textos antigos de limite grátis, cobre a resposta real do gateway
+  // ("Free usage limit reached. Free models work in OpenCode...") e o erro de compactação que
+  // aparece no lugar dela quando o contexto estoura o teto de saída do modelo grátis.
+  const AUTO_WARP_LIMIT = /Voc[eê] usou as mensagens gratuitas de hoje|Limite de uso gratuito excedido|Limite gratuito atingido|FreeUsageLimitError|You['’]ve used today['’]s free messages|Free limit reached|Free usage exceeded|Free usage limit reached|Free models work in OpenCode|usage limit reached|rate limit reached|Compaction summary reached the output token limit|compaction\.failed/i;
   const AUTO_WARP_DISMISS = ['Não mostrar novamente', "Don't show again", 'No mostrar de nuevo', 'Ne plus afficher à nouveau', 'Non mostrare più', 'Nicht mehr anzeigen', 'No volver a mostrar', 'Nie pokazuj ponownie', '不再显示', '今後表示しない'];
   const AUTO_WARP_RETRY_MS = 2500;
   const autoWarpHandled = new Set();
@@ -570,16 +573,30 @@
     autoWarpCheckTimer = setTimeout(checkAutoWarp, delay);
   }
 
+  // Procura o limite nas linhas desde a última mensagem do usuário até o fim da timeline:
+  // o erro de limite pode ser seguido por aviso/erro de compactação no mesmo turno, então
+  // olhar só a última linha perdia o gatilho. A chave é o data-message-id (userMessageID)
+  // da linha, que muda a cada continuação enviada.
   function checkAutoWarp() {
     if (!autoWarpEnabled || autoWarpBusy) return;
     const rows = timelineRows();
-    const last = rows[rows.length - 1];
-    if (!last || last.getAttribute('data-timeline-row') !== 'Error') return;
-    const text = String(last.innerText || last.textContent || '').replace(/\s+/g, ' ').trim();
-    if (!AUTO_WARP_LIMIT.test(text)) return;
-    const key = last.getAttribute('data-message-id') || ('idx:' + rows.length + ':' + text.slice(0, 120));
+    if (!rows.length) return;
+    let match = null, matchIndex = -1;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      const tag = row.getAttribute('data-timeline-row');
+      if (tag === 'UserMessage') break;
+      if (tag !== 'Error' && tag !== 'Notice') continue;
+      const text = String(row.innerText || row.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || !AUTO_WARP_LIMIT.test(text)) continue;
+      match = { row, text };
+      matchIndex = i;
+      break;
+    }
+    if (!match) return;
+    const key = match.row.getAttribute('data-message-id') || ('idx:' + matchIndex + ':' + match.text.slice(0, 120));
     if (autoWarpHandled.has(key)) return;
-    autoWarpLog('limite grátis detectado na última linha; chave:', key, '| texto:', text.slice(0, 140));
+    autoWarpLog('limite grátis detectado na timeline; chave:', key, '| texto:', match.text.slice(0, 140));
     runAutoWarpCycle(key);
   }
 
@@ -1863,7 +1880,7 @@
       if (label) label.textContent = viewLabel(button.dataset.view);
     });
     const version = el.querySelector('.archive-dash-version');
-    if (version) version.textContent = 'v' + (dashData?.version || '2.10.0');
+    if (version) version.textContent = 'v' + (dashData?.version || '2.11.0');
     const back = el.querySelector('.archive-dash-back');
     if (back) back.textContent = t('hub.back');
     const eyebrow = el.querySelector('.archive-dash-eyebrow');
@@ -1889,7 +1906,7 @@
           ${DASH_VIEWS.map(([id, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${escHtml(viewLabel(id))}</span></button>`).join('')}
         </nav>
         <div class="archive-dash-sidefoot">
-          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.10.0')}</span>
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.11.0')}</span>
           <button type="button" class="archive-dash-back">${escHtml(t('hub.back'))}</button>
         </div>
       </aside>
@@ -2056,7 +2073,7 @@
         </article>
         <article class="archive-dash-card">
           <div class="archive-dash-card-head"><h3>${escHtml(t('sys.title'))}</h3><span class="archive-dash-chip">${escHtml([d.system?.platform, d.system?.arch].filter(Boolean).join(' ') || '—')}</span></div>
-          <p class="archive-dash-text">${escHtml(t('sys.version'))}: <strong>${escHtml(d.version || '2.10.0')}</strong></p>
+          <p class="archive-dash-text">${escHtml(t('sys.version'))}: <strong>${escHtml(d.version || '2.11.0')}</strong></p>
           <p class="archive-dash-path">${escHtml(d.system?.profile || '')}</p>
           <div class="archive-dash-form-actions">
             <button type="button" data-action="open-config-folder">${escHtml(t('sys.openConfig'))}</button>
@@ -2390,7 +2407,7 @@
     return `
       <section class="archive-dash-card archive-dash-updates">
         <div class="archive-dash-card-head"><h3>${escHtml(t('up.title'))}</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${escHtml(state.hasUpdate ? t('up.available') : (state.phase === 'up-to-date' ? t('up.uptodate') : '—'))}</span></div>
-        <p class="archive-dash-version-line">${escHtml(t('up.installed'))} <strong>${escHtml(state.currentVersion || dashData?.version || '2.10.0')}</strong>${state.latestVersion ? ` · ${escHtml(t('up.latest'))} <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <p class="archive-dash-version-line">${escHtml(t('up.installed'))} <strong>${escHtml(state.currentVersion || dashData?.version || '2.11.0')}</strong>${state.latestVersion ? ` · ${escHtml(t('up.latest'))} <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
         <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
         ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
         <div class="archive-dash-form-actions">
@@ -2882,7 +2899,7 @@
     if (title) title.textContent = label;
     if (sub) sub.textContent = dashView === 'overview'
       ? (dashData?.projectDir || t('hub.eyebrow')) + (dashData?.mcp ? ' · MCP: ' + dashData.mcp : '')
-      : label + ' · Archive Code v' + (dashData?.version || '2.10.0');
+      : label + ' · Archive Code v' + (dashData?.version || '2.11.0');
     const content = el.querySelector('.archive-dash-content');
     if (!content) return;
     content.dataset.view = dashView;

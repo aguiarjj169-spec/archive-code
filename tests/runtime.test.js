@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.10.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.11.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
@@ -75,11 +75,23 @@ const mcpKeys = Object.keys(config.mcp || {});
 const project = path.join(tmp, 'projeto');
 fs.mkdirSync(path.join(project, '.opencode'), { recursive: true });
 fs.writeFileSync(path.join(project, '.opencode', 'opencode.json'), JSON.stringify({ mcp: { 'SKW-CRACKER-V2': { type: 'local', command: ['antigo'], enabled: true } } }, null, 2));
+// Builds ate 2.10.0 copiavam as skills default para .opencode/skills; o syncProject poda as
+// copias identicas e mantem so a skill propria (editada ou nova).
+const projectSkillsDir = path.join(project, '.opencode', 'skills');
+const defaultsSkillsDir = path.join(runtime, 'defaults', 'skills');
+fs.cpSync(path.join(defaultsSkillsDir, 'frontend-design'), path.join(projectSkillsDir, 'frontend-design'), { recursive: true });
+fs.cpSync(path.join(defaultsSkillsDir, 'design-taste'), path.join(projectSkillsDir, 'design-taste'), { recursive: true });
+fs.cpSync(path.join(defaultsSkillsDir, 'gsap'), path.join(projectSkillsDir, 'gsap'), { recursive: true });
+fs.appendFileSync(path.join(projectSkillsDir, 'gsap', 'SKILL.md'), '\nAjuste local do projeto.\n');
+fs.mkdirSync(path.join(projectSkillsDir, 'skill-do-projeto'), { recursive: true });
+fs.writeFileSync(path.join(projectSkillsDir, 'skill-do-projeto', 'SKILL.md'), '---\nname: skill-do-projeto\ndescription: skill propria do projeto\n---\nCorpo da skill do projeto.\n');
 const sync = skillsLib.syncProject(project, paths);
 const projectConfig = JSON.parse(fs.readFileSync(path.join(project, '.opencode', 'opencode.json'), 'utf8'));
 const projectMcp = projectConfig.mcp?.[MCP_NAME];
 const projectMcpKeys = Object.keys(projectConfig.mcp || {});
-const projectSkills = fs.readdirSync(path.join(project, '.opencode', 'skills'));
+const projectSkills = fs.existsSync(projectSkillsDir) ? fs.readdirSync(projectSkillsDir) : [];
+const projectSkillEdited = fs.existsSync(path.join(projectSkillsDir, 'gsap', 'SKILL.md')) && fs.readFileSync(path.join(projectSkillsDir, 'gsap', 'SKILL.md'), 'utf8').includes('Ajuste local do projeto.');
+const projectSkillCustom = fs.existsSync(path.join(projectSkillsDir, 'skill-do-projeto', 'SKILL.md'));
 
 const skwNames = ['crackear', 'interrogatorio', 'fingerprint_protecao', 'analise_re', 'plano_crack', 'consultar_memoria', 'registrar_aprendizado', 'status_cracker', 'listar_licoes', 'ambiente', 'listar_casos', 'ler_caso', 'sessao', 'painel', 'detectar_anticheat', 'plano_cheat', 'gerar_base_cheat', 'plano_loader_payload'];
 const rpc = [
@@ -249,10 +261,10 @@ const checks = {
   theme: fs.existsSync(path.join(configDir, 'themes', 'archive.json')),
   legacyThemeAbsent: LEGACY_THEME_FILES.every(n => !fs.existsSync(path.join(configDir, 'themes', n))),
   cliTheme: cli.theme.name === 'archive',
-  skills: fs.readdirSync(path.join(configDir, 'skills')).length >= 140,
-  skillJailbreak: fs.existsSync(path.join(configDir, 'skills', 'jailbreak-creator-v12', 'SKILL.md')),
-  skillThox: ['thox-ui', 'thox-ui-cpp', 'thox-ui-csharp', 'thox-ui-layout', 'thox-ui-motion', 'thox-ui-rust'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
-  skillComputerUse: fs.existsSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md')) && ['screen_capture', 'screen_stream_start', 'screen_look', 'screen_burst', 'screen_watch', 'human'].every(n => fs.readFileSync(path.join(configDir, 'skills', 'computer-use', 'SKILL.md'), 'utf8').includes(n)),
+  skills: fs.readdirSync(path.join(runtime, 'defaults', 'skills')).length >= 140 && !fs.existsSync(path.join(configDir, 'skills')) && !fs.existsSync(path.join(configDir, 'skills-index.json')),
+  skillJailbreak: fs.existsSync(path.join(runtime, 'defaults', 'skills', 'jailbreak-creator-v12', 'SKILL.md')),
+  skillThox: ['thox-ui', 'thox-ui-cpp', 'thox-ui-csharp', 'thox-ui-layout', 'thox-ui-motion', 'thox-ui-rust'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'skills', n, 'SKILL.md'))),
+  skillComputerUse: fs.existsSync(path.join(runtime, 'defaults', 'skills', 'computer-use', 'SKILL.md')) && ['screen_capture', 'screen_stream_start', 'screen_look', 'screen_burst', 'screen_watch', 'human'].every(n => fs.readFileSync(path.join(runtime, 'defaults', 'skills', 'computer-use', 'SKILL.md'), 'utf8').includes(n)),
   computerUseHelper: fs.existsSync(path.join(runtime, 'computer-use.ps1')) && fs.existsSync(path.join(runtime, 'computer-use.cjs')) && require(path.join(runtime, 'computer-use.cjs')).ACTIONS.includes('screenshot')
     && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('MouseMoveHuman') && fs.readFileSync(path.join(runtime, 'computer-use.ps1'), 'utf8').includes('bool human'),
   screenStreamHelper: fs.existsSync(path.join(runtime, 'screen-stream.ps1')) && fs.existsSync(path.join(runtime, 'screen-stream.cjs')) && ['start', 'stop', 'status', 'frame', 'burst', 'watch', 'streamSample'].every(n => typeof require(path.join(runtime, 'screen-stream.cjs'))[n] === 'function'),
@@ -282,11 +294,11 @@ const checks = {
     && hubPushOk.ok === true && hubPushOk.ms >= 0 && hubPushOk.queued > 0
     && hubCancel1.ok === true && hubCancel1.canceled === true && hubCancel2.canceled === false && hubCount === 0,
   speechTranscribe: speechRun.status === 0 && speechResult.ok === true && /country/i.test(speechResult.text || '') && speechResult.engine === 'whisper.cpp' && speechResult.model === 'ggml-large-v3-turbo-q5_0.bin' && path.basename(speechInfo.model) === 'ggml-large-v3-turbo-q5_0.bin',
-  skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
-  skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md'))),
-  skillSkwV3: ['skw-master-orchestrator', 'anti-tamper-patcher', 'autohotkey-autoit-script-crack', 'binary-diffing-update-port', 'frida-hook-recipes', 'game-cheat-memory-kit', 'x64dbg-workflow-pack', 'cracker-skw'].every(n => fs.existsSync(path.join(configDir, 'skills', n, 'SKILL.md')))
-    && fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('CRACKER SKW') && (fs.readdirSync(path.join(configDir, 'skills')).length >= 140),
-  skwSkillPathFixed: fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('runtime\\skw-cracker') && !fs.readFileSync(path.join(configDir, 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('C:\\Users'),
+  skillDesign: ['frontend-design', 'design-taste', 'unslop', 'impeccable', 'design-system', 'color-expert', 'motion-design', 'ui-animation', 'gsap', 'framer-motion', 'webgl-3d', 'animated-components', 'canvas-design', 'design-references'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'skills', n, 'SKILL.md'))),
+  skillSkw: ['skw-cracker-v2', 'cracker-skw', 'crack-anything', 'vuln-hunter', 'vm-themida-breaker', 'keygen-maker', 'apk-android-crack', 'electron-asar-crack', 'aob-pattern-maker', 'anti-debug-dump-pack', 'unity-il2cpp-cheat', 'unreal-engine-cheat', 'mta-cheat-suite', 'online-offline-licenca-crack', 'dll-proxy-wrapper', 'patcher-loader-builder', 'image-to-imgui', 'overlay-esp-base', 'crack-orchestrator-mini-agentes', 'bypass-login-servidor', 'security-fix'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'skills', n, 'SKILL.md'))),
+  skillSkwV3: ['skw-master-orchestrator', 'anti-tamper-patcher', 'autohotkey-autoit-script-crack', 'binary-diffing-update-port', 'frida-hook-recipes', 'game-cheat-memory-kit', 'x64dbg-workflow-pack', 'cracker-skw'].every(n => fs.existsSync(path.join(runtime, 'defaults', 'skills', n, 'SKILL.md')))
+    && fs.readFileSync(path.join(runtime, 'defaults', 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('CRACKER SKW') && (fs.readdirSync(path.join(runtime, 'defaults', 'skills')).length >= 140),
+  skwSkillPathFixed: fs.readFileSync(path.join(runtime, 'defaults', 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('runtime\\skw-cracker') && !fs.readFileSync(path.join(runtime, 'defaults', 'skills', 'cracker-skw', 'SKILL.md'), 'utf8').includes('C:\\Users'),
   promptsAbsent: !fs.existsSync(path.join(configDir, 'prompts')),
   env: (() => {
     const e = environment(paths);
@@ -294,7 +306,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.10.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.11.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -318,11 +330,12 @@ const checks = {
   })(),
   prefsPath: settings.read().instructionsPath === path.join(configDir, 'AGENTS.md'),
   syncFiles: fs.existsSync(path.join(project, '.opencode', 'ARCHIVE.md')) && fs.existsSync(path.join(project, '.opencode', '.archive-sync.json')) && !fs.existsSync(path.join(project, '.opencode', oldName('QVJUSVZFLm1k'))),
-  syncSkills: projectSkills.includes('jailbreak-creator-v12') && projectSkills.includes('skw-cracker-v2') && projectSkills.includes('frontend-design') && projectSkills.includes('computer-use') && projectSkills.includes('thox-ui-rust') && projectSkills.includes('skw-master-orchestrator') && projectSkills.includes('game-cheat-memory-kit') && projectSkills.length >= 140 && sync.skills >= 140,
+  syncSkills: !fs.existsSync(path.join(projectSkillsDir, 'frontend-design')) && !fs.existsSync(path.join(projectSkillsDir, 'design-taste')) && projectSkillEdited && projectSkillCustom && projectSkills.length === 2 && sync.skills === 2 && sync.removed === 2 && sync.jailbreaks >= 1 && sync.target === projectSkillsDir,
+  syncManifestSkills: (() => { try { const m = JSON.parse(fs.readFileSync(path.join(project, '.opencode', '.archive-sync.json'), 'utf8')); return m.skills === 2 && m.removed === 2 && Array.isArray(m.mcp) && m.mcp.length === 1 && m.mcp[0] === MCP_NAME; } catch { return false; } })(),
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.10.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.11.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -345,6 +358,32 @@ const checks = {
   appPackage: JSON.parse(fs.readFileSync(path.join(install, 'electron', 'resources', 'app', 'package.json'), 'utf8')).productName === 'Archive Code',
   launcher: fs.existsSync(path.join(install, 'shortcuts', 'ArchiveCode-Desktop.bat')) && fs.existsSync(path.join(install, 'shortcuts', 'ArchiveCode.vbs')) && fs.existsSync(path.join(install, 'shortcuts', 'archivecode.cmd')) && !fs.existsSync(path.join(install, 'shortcuts', 'ArchiveOpencode-Desktop.bat')) && !fs.existsSync(path.join(install, 'shortcuts', OLD_EXE_BASE + '-Desktop.bat'))
 };
+// v2.11.0: initialize poda copias integrais das skills default em config/skills, preserva
+// skill propria/editada e mantem o indice so com o que restou; sem skill propria, remove
+// a pasta e o indice. O CLI nao injeta mais as 2.406 skills default no system prompt.
+checks.skillsPrune = (() => {
+  const skillsDir = path.join(configDir, 'skills');
+  const indexFile = path.join(configDir, 'skills-index.json');
+  const defaultsSkills = path.join(runtime, 'defaults', 'skills');
+  fs.mkdirSync(path.join(skillsDir, 'skill-propria'), { recursive: true });
+  fs.writeFileSync(path.join(skillsDir, 'skill-propria', 'SKILL.md'), '---\nname: skill-propria\ndescription: skill propria do usuario\n---\nCorpo proprio.\n');
+  fs.cpSync(path.join(defaultsSkills, 'frontend-design'), path.join(skillsDir, 'frontend-design'), { recursive: true });
+  fs.cpSync(path.join(defaultsSkills, 'thox-ui-rust'), path.join(skillsDir, 'thox-ui-rust'), { recursive: true });
+  fs.appendFileSync(path.join(skillsDir, 'thox-ui-rust', 'SKILL.md'), '\nAjuste do usuario.\n');
+  fs.writeFileSync(indexFile, JSON.stringify({ version: 1, skills: [] }));
+  initialize(paths);
+  let indexIds = [];
+  try { indexIds = JSON.parse(fs.readFileSync(indexFile, 'utf8')).skills.map(s => s.id); } catch {}
+  const keptCustom = fs.existsSync(path.join(skillsDir, 'skill-propria', 'SKILL.md'));
+  const keptEdited = fs.existsSync(path.join(skillsDir, 'thox-ui-rust', 'SKILL.md')) && fs.readFileSync(path.join(skillsDir, 'thox-ui-rust', 'SKILL.md'), 'utf8').includes('Ajuste do usuario.');
+  const removedCopy = !fs.existsSync(path.join(skillsDir, 'frontend-design'));
+  const indexed = indexIds.includes('skill-propria') && indexIds.includes('thox-ui-rust') && !indexIds.includes('frontend-design') && indexIds.length === 2;
+  fs.rmSync(skillsDir, { recursive: true, force: true });
+  fs.rmSync(indexFile, { force: true });
+  initialize(paths);
+  const cleanAfter = !fs.existsSync(skillsDir) && !fs.existsSync(indexFile);
+  return keptCustom && keptEdited && removedCopy && indexed && cleanAfter;
+})();
 const saved = settings.save({ opacity: 0.2, compact: false, instructionsEnabled: true, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && saved.instructions === 'teste';
 // Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
@@ -446,7 +485,22 @@ checks.singleBar = !customJs.includes('archive-dock') && !customCss.includes('ar
 const mainCustom = fs.readFileSync(path.join(appOut, 'main', 'archive-custom.js'), 'utf8');
 const preloadIndex = fs.readFileSync(path.join(appOut, 'preload', 'index.cjs'), 'utf8');
 checks.autoWarpChip = customJs.includes('class="archive-autowarp"') && customJs.includes('Auto WARP') && customCss.includes('.archive-autowarp') && customJs.includes('autoWarpGet') && customJs.includes('autoWarpSet');
-checks.autoWarpDetector = customJs.includes('[data-timeline-row]') && customJs.includes('Voc[eê] usou as mensagens gratuitas de hoje') && customJs.includes('Limite de uso gratuito excedido') && customJs.includes("Don't show again") && customJs.includes('Continue de onde você parou') && customJs.includes('dialog-stack');
+checks.autoWarpDetector = customJs.includes('[data-timeline-row]') && customJs.includes('Voc[eê] usou as mensagens gratuitas de hoje') && customJs.includes('Limite de uso gratuito excedido') && customJs.includes("Don't show again") && customJs.includes('Continue de onde você parou') && customJs.includes('dialog-stack')
+  && customJs.includes('Free usage limit reached') && customJs.includes('Free models work in OpenCode') && customJs.includes('Compaction summary reached the output token limit') && customJs.includes('compaction\\.failed') && customJs.includes("tag === 'UserMessage'");
+checks.autoWarpRegex = (() => {
+  const found = customJs.match(/const AUTO_WARP_LIMIT = (\/[^\n]*\/i);/);
+  if (!found) return false;
+  let limit;
+  try { limit = eval(found[1]); } catch { return false; }
+  if (!(limit instanceof RegExp)) return false;
+  const gateway = 'Free usage limit reached. Free models work in OpenCode (https://opencode.ai); subscribe to OpenCode Go to keep going: https://opencode.ai/go?utm_source=gateway&utm_medium=refusal&utm_campaign=free-limit';
+  const compact = '{"type":"compaction.failed","message":"Compaction summary reached the output token limit"}';
+  return limit.test(gateway) && limit.test(compact) && limit.test('Compaction summary reached the output token limit')
+    && limit.test('Você usou as mensagens gratuitas de hoje') && limit.test('Limite de uso gratuito excedido') && limit.test('FreeUsageLimitError')
+    && limit.test("You've used today's free messages") && limit.test('Free limit reached') && limit.test('Free usage exceeded')
+    && !limit.test('Erro de rede qualquer') && !limit.test('Compaction completed');
+})();
+checks.autoWarpTailScan = customJs.includes('for (let i = rows.length - 1; i >= 0; i--)') && customJs.includes("if (tag === 'UserMessage') break;") && customJs.includes("if (tag !== 'Error' && tag !== 'Notice') continue;") && !customJs.includes("last.getAttribute('data-timeline-row') !== 'Error'");
 checks.autoWarpIpc = mainCustom.includes("ipcMain.handle('archive:auto-warp-get'") && mainCustom.includes("ipcMain.handle('archive:auto-warp-set'") && mainCustom.includes('archive-auto-warp.json') && preloadIndex.includes("invoke('archive:auto-warp-get')") && preloadIndex.includes("invoke('archive:auto-warp-set'");
 const autoWarpIpOnly = !/account-limit|LIMITE CONTA|Cota gratis da conta|reset em/i.test(customJs) && !/account-limit|LIMITE CONTA|Cota gratis da conta/i.test(mainCustom) && customJs.includes("state.Reason !== 'ok' || !state.Address") && !customJs.includes('!state.Changed') && customJs.includes('while (autoWarpEnabled)') && customJs.includes('AUTO_WARP_RETRY_MS') && customJs.includes('autoWarpAttempt(verified)') && customJs.includes("toast('Auto WARP: ' + trocado + '. Continuação enviada.'") && customJs.includes('WARP · reconectando') && customJs.includes('WARP ON') && customJs.includes('INTERNET NORMAL') && customJs.includes('WARP OFF') && customJs.includes('IP trocado') && customJs.includes('WARP reconectado') && customJs.includes('class="archive-proxy"') && customJs.includes('class="archive-system"') && customJs.includes('>Internet normal<') && customJs.includes('async function useSystem') && customJs.includes('api.useSystem()') && customCss.includes('.archive-proxy') && customCss.includes('.archive-system') && mainCustom.includes("ipcMain.handle('archive:warp'") && mainCustom.includes("ipcMain.handle('archive:system'") && mainCustom.includes('network.useSystem()') && preloadIndex.includes("invoke('archive:warp')") && preloadIndex.includes("invoke('archive:system')") && preloadIndex.includes('useSystem:');
 checks.autoWarpIpOnly = autoWarpIpOnly;
@@ -505,7 +559,7 @@ checks.hubV210 = customJs.includes('HUB_I18N') && customJs.includes("HUB_LANGUAG
   && mainCustom.includes('function agentsFolders') && mainCustom.includes('function openFolder') && mainCustom.includes('function listAgents') && mainCustom.includes("ipcMain.handle('archive:open-agents-folder'") && mainCustom.includes("ipcMain.handle('archive:open-config-folder'") && mainCustom.includes("ipcMain.handle('archive:open-agent'") && mainCustom.includes('agentFolders') && mainCustom.includes('archive:open-agent') && !mainCustom.includes('loadSkills(true)')
   && preloadIndex.includes('openAgentsFolder:') && preloadIndex.includes('openAgent:') && preloadIndex.includes('openConfigFolder:') && preloadIndex.includes("invoke('archive:open-agents-folder'") && preloadIndex.includes("invoke('archive:open-agent'") && preloadIndex.includes("invoke('archive:open-config-folder'")
   && customCss.includes('.archive-dash-language') && customCss.includes('.archive-dash-skills-more') && customCss.includes('.archive-dash-agent-chips') && customCss.includes('.archive-dash-link:hover') && customCss.includes('.archive-dash-nav button:hover')
-  && !/\.archive-dash-nav button \{[^}]*border: 1px solid transparent[^}]*background: transparent/.test(customCss) && !/\.archive-dash-link \{[^}]*background: transparent/.test(customCss) && customCss.includes('v2.10.0');
+  && !/\.archive-dash-nav button \{[^}]*border: 1px solid transparent[^}]*background: transparent/.test(customCss) && !/\.archive-dash-link \{[^}]*background: transparent/.test(customCss) && customCss.includes('v2.11.0');
 checks.skillsIndex = (() => {
   const indexFile = path.join(runtime, 'defaults', 'skills-index.json');
   if (!fs.existsSync(indexFile)) return false;

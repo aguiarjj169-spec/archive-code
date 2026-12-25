@@ -199,13 +199,14 @@ async function api(route, method='GET', body, timeout=12000) {
 }
 
 let syncedProject = '';
-// Mantem .opencode (skills + MCP nativo) do projeto ativo atualizado, uma vez por projeto e processo.
+// Mantem .opencode (MCP nativo e poda de copias default de skills) do projeto ativo
+// atualizado, uma vez por projeto e processo.
 function ensureProjectSync(dir) {
   if (!dir || dir === paths.home || syncedProject === dir) return;
   try {
-    const result = skillsLib.syncProject(dir, paths);
+    const result = skillsLib.syncProject(dir);
     syncedProject = dir;
-    if (result.copied || result.updated) console.log('[Archive] .opencode sincronizado em', result.root, '(' + result.skills + ' skills)');
+    if (result.removed) console.log('[Archive] .opencode sincronizado em', result.root, '(' + result.removed + ' cópias default de skills removidas, ' + result.skills + ' skills próprias)');
   } catch (error) {
     console.error('[Archive] Falha ao sincronizar .opencode:', error.message);
   }

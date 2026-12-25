@@ -44,10 +44,10 @@ async function ensureService(paths, env) {
 
 (async () => {
   const { paths, env } = await network.prepare();
-  // Sincroniza .opencode (skills + MCP nativo) no projeto atual antes de abrir o CLI.
+  // Sincroniza .opencode (MCP archive-skills e poda de cópias default de skills) no projeto atual.
   try {
-    const sync = skills.syncProject(process.cwd(), paths);
-    if (sync.copied || sync.updated) console.error(`[Archive] .opencode sincronizado em ${sync.root} (${sync.skills} skills, ${sync.copied + sync.updated} arquivos).`);
+    const sync = skills.syncProject(process.cwd());
+    if (sync.removed) console.error(`[Archive] .opencode sincronizado em ${sync.root} (${sync.removed} cópias default de skills removidas, ${sync.skills} skills próprias).`);
   } catch (error) {
     console.error('[Archive] aviso ao sincronizar .opencode: ' + error.message);
   }

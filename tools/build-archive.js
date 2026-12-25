@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.10.0';
+appPkg.version = '2.11.0';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.10.0',
+  version: '2.11.0',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -417,8 +417,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.10.0'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.10.0, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.11.0'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.11.0, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -513,6 +513,9 @@ if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estil
 // v2.10.0: idioma do hub (pt/en/es) ao vivo, botoes OLED com fundo/borda/hover, pasta dos agentes
 // (usuario/instalacao) e abertura de agente, API do OpenCode no catalogo, skills em lotes de 120
 // com indice em runtime/defaults/skills-index.json.
+// v2.11.0: skills default so em runtime/defaults/skills (MCP archive-skills); config/skills e
+// .opencode/skills podados; Auto WARP detecta o limite real do gateway e o erro de compactacao
+// em qualquer linha Error/Notice recente da timeline.
 if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel') || customRendererFinal.includes('archive-config-model')) fail('resquicio de modelo multiplo de ditado no overlay');
 if (customMainFinal.includes('SKIP_FILES') || customMainFinal.includes('listProjectFiles') || customRendererFinal.includes('filesTemplate')) fail('aba/painel de arquivos ainda presente no overlay');
 if (!customRendererFinal.includes('Hub de configurações') || !customRendererFinal.includes('Abrir as Configurações ao iniciar o app')) fail('renderer sem hub de Configuracoes v2.7.0');
@@ -561,10 +564,21 @@ for (const marker of ['api.github.com', 'ArchiveCode-Setup.exe', '/wait-pid=', '
 }
 const bootAgents = fs.readFileSync(path.join(outDir, 'renderer', 'archive-custom.js'), 'utf8');
 if (!bootAgents.includes('ggml-large-v3-turbo-q5_0.bin')) fail('renderer sem referencia ao modelo unico de ditado');
+// v2.11.0: sem copia de skills default para config/skills nem .opencode/skills; Auto WARP
+// cobre "Free usage limit reached" e o erro de compactacao em linhas Error/Notice da cauda.
+if (!pathsFinal.includes('pruneDefaultSkills') || !pathsFinal.includes("path.join(defaults, 'skills')") || pathsFinal.includes("'agents', 'skills'")) fail('paths.cjs ainda copia skills default para a config');
+if (!skillsModuleFinal.includes('pruneDefaultSkills') || !skillsModuleFinal.includes('sameSkillTree') || !skillsModuleFinal.includes("const pruned = pruneDefaultSkills(defaultsSkills, target)")) fail('archive-skills.cjs sem poda das copias default de skills');
+for (const marker of ['Free usage limit reached', 'Free models work in OpenCode', 'usage limit reached', 'Compaction summary reached the output token limit', 'compaction\\.failed', 'for (let i = rows.length - 1; i >= 0; i--)', "if (tag === 'UserMessage') break;", "if (tag !== 'Error' && tag !== 'Notice') continue;", 'limite grátis detectado na timeline']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer sem detector do Auto WARP v2.11.0: ' + marker);
+}
+if (customRendererFinal.includes("last.getAttribute('data-timeline-row') !== 'Error'") || customRendererFinal.includes('limite grátis detectado na última linha')) fail('renderer ainda olha so a ultima linha no Auto WARP');
+for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
+}
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.10.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.10.0)');
+if (finalPkgCheck.version !== '2.11.0') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.11.0)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.10.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.10.0)');
+if (runtimePkgCheck.version !== '2.11.0') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.11.0)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

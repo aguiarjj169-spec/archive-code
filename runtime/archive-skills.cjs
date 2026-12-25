@@ -1,5 +1,5 @@
-// Biblioteca nativa de skills do Archive Code: lista, busca, roteia, carrega e injeta
-// as skills no .opencode de qualquer projeto.
+// Biblioteca nativa de skills do Archive Code: lista, busca, roteia, carrega e sincroniza
+// o .opencode do projeto (MCP archive-skills) sem copiar as skills padrao para dentro dele.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -274,63 +274,72 @@ function projectMcpConfig() {
   };
 }
 
-function syncProject(root, paths = {}, options = {}) {
+// Confere se a copia e identica byte a byte a pasta default, inclusive arquivos e subpastas.
+function sameSkillTree(source, target) {
+  let fromEntries, toEntries;
+  try {
+    fromEntries = fs.readdirSync(source, { withFileTypes: true });
+    toEntries = fs.readdirSync(target, { withFileTypes: true });
+  } catch { return false; }
+  if (fromEntries.length !== toEntries.length) return false;
+  const peers = new Map(toEntries.map(entry => [entry.name, entry]));
+  for (const entry of fromEntries) {
+    const peer = peers.get(entry.name);
+    if (!peer) return false;
+    const from = path.join(source, entry.name);
+    const to = path.join(target, entry.name);
+    if (entry.isDirectory()) {
+      if (!peer.isDirectory() || !sameSkillTree(from, to)) return false;
+    } else if (entry.isFile()) {
+      if (!peer.isFile()) return false;
+      try {
+        if (fs.statSync(from).size !== fs.statSync(to).size) return false;
+        if (!fs.readFileSync(from).equals(fs.readFileSync(to))) return false;
+      } catch { return false; }
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Remove de `skillsDir` apenas copias integrais (byte a byte) de skills em `defaultsDir`.
+// Skill editada ou criada pelo usuario, e qualquer outro arquivo, ficam intactos.
+function pruneDefaultSkills(defaultsDir, skillsDir) {
+  let removed = 0, kept = 0, failed = 0;
+  if (!fs.existsSync(defaultsDir) || !fs.existsSync(skillsDir)) return { removed, kept, failed };
+  let entries;
+  try { entries = fs.readdirSync(skillsDir, { withFileTypes: true }); } catch { return { removed, kept, failed }; }
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const source = path.join(defaultsDir, entry.name);
+    const copy = path.join(skillsDir, entry.name);
+    const isDefaultCopy = fs.existsSync(path.join(source, 'SKILL.md')) && fs.existsSync(path.join(copy, 'SKILL.md')) && sameSkillTree(source, copy);
+    if (isDefaultCopy) {
+      try { fs.rmSync(copy, { recursive: true, force: true }); removed++; continue; } catch { failed++; }
+    }
+    kept++;
+  }
+  return { removed, kept, failed };
+}
+
+function syncProject(root) {
   const projectRoot = path.resolve(root || process.cwd());
   if (!fs.existsSync(projectRoot) || !fs.statSync(projectRoot).isDirectory()) throw new Error('Projeto não encontrado: ' + projectRoot);
-  const source = paths.skillsSource && fs.existsSync(paths.skillsSource) ? paths.skillsSource : path.join(installRoot(), 'runtime', 'defaults', 'skills');
-  if (!fs.existsSync(source)) throw new Error('Pasta de skills do Archive Code não encontrada: ' + source);
+  const defaultsSkills = path.join(installRoot(), 'runtime', 'defaults', 'skills');
+  if (!fs.existsSync(defaultsSkills)) throw new Error('Pasta de skills do Archive Code não encontrada: ' + defaultsSkills);
   const opencodeDir = path.join(projectRoot, '.opencode');
   const target = path.join(opencodeDir, 'skills');
-  fs.mkdirSync(target, { recursive: true });
-  let copied = 0, updated = 0, skipped = 0, skills = 0;
-  const countFiles = dir => {
-    let total = 0;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) total += entry.isDirectory() ? countFiles(path.join(dir, entry.name)) : 1;
-    return total;
-  };
-  // Mesma regra do copyOverwrite: tamanho e mtime antes de ler; destino mais novo e do mesmo
-  // tamanho e pulado, origem nova (sync, update) dispara comparacao de conteudo.
-  const unchanged = (src, dst) => {
+  fs.mkdirSync(opencodeDir, { recursive: true });
+  // Skills default ficam so na instalacao e sao lidas pelo MCP archive-skills; copias
+  // integrais em .opencode/skills (builds ate 2.10.0) sao podadas, skill do projeto fica.
+  const pruned = pruneDefaultSkills(defaultsSkills, target);
+  let remaining = 0;
+  if (fs.existsSync(target)) {
     try {
-      const a = fs.statSync(src);
-      const b = fs.statSync(dst);
-      if (a.size !== b.size) return false;
-      if (b.mtimeMs >= a.mtimeMs) return true;
-      return fs.readFileSync(src).equals(fs.readFileSync(dst));
-    } catch { return false; }
-  };
-  const walk = (from, to) => {
-    fs.mkdirSync(to, { recursive: true });
-    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
-      const src = path.join(from, entry.name), dst = path.join(to, entry.name);
-      if (entry.isDirectory()) walk(src, dst);
-      else if (!fs.existsSync(dst)) { fs.copyFileSync(src, dst); copied++; }
-      else if (!unchanged(src, dst)) { if (options.overwrite !== false) { fs.copyFileSync(src, dst); updated++; } else skipped++; }
-      else skipped++;
-    }
-  };
-  // Projeto novo (pasta de skills vazia): uma unica copia recursiva da biblioteca inteira.
-  if (fs.readdirSync(target).length === 0) {
-    for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-      if (entry.isDirectory() && fs.existsSync(path.join(source, entry.name, 'SKILL.md'))) skills++;
-    }
-    fs.cpSync(source, target, { recursive: true });
-    copied = countFiles(target);
-  } else {
-    for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const skillDir = path.join(source, entry.name);
-      if (!fs.existsSync(path.join(skillDir, 'SKILL.md'))) continue;
-      skills++;
-      const skillTarget = path.join(target, entry.name);
-      // Skill ainda ausente no projeto: copia a arvore inteira em uma chamada so.
-      if (!fs.existsSync(skillTarget)) {
-        fs.cpSync(skillDir, skillTarget, { recursive: true });
-        copied += countFiles(skillDir);
-        continue;
-      }
-      walk(skillDir, skillTarget);
-    }
+      remaining = fs.readdirSync(target, { withFileTypes: true }).filter(entry => entry.isDirectory() && fs.existsSync(path.join(target, entry.name, 'SKILL.md'))).length;
+      if (!remaining && fs.readdirSync(target).length === 0) fs.rmdirSync(target);
+    } catch { remaining = 0; }
   }
   // MCP unico do projeto (archive-skills) + marcador; registros antigos sao removidos.
   const configFile = path.join(opencodeDir, 'opencode.json');
@@ -361,19 +370,19 @@ function syncProject(root, paths = {}, options = {}) {
     }
   }
   const noteFile = path.join(opencodeDir, 'ARCHIVE.md');
-  const note = '# Archive Code — .opencode\n\nEste diretório é sincronizado automaticamente pelo Archive Code.\n\n- `skills/`: todas as skills nativas do Archive Code.\n- `opencode.json`: MCP local único `archive-skills` (node + runtime/archive-mcp.cjs), que agrega as ferramentas nativas, computer-use, visão em tempo real e o pacote SKW CRACKER V3.\n- `../jailbreaks/`: biblioteca de jailbreaks do projeto (botão Jailbreak).\n\nNada aqui depende de executáveis externos.\n';
+  const note = '# Archive Code — .opencode\n\nEste diretório é sincronizado automaticamente pelo Archive Code.\n\n- `opencode.json`: MCP local único `archive-skills` (node + runtime/archive-mcp.cjs), que agrega as ferramentas nativas, computer-use, visão em tempo real e o pacote SKW CRACKER V3. As skills da instalação são consultadas por esse MCP, sem cópia local.\n- `../jailbreaks/`: biblioteca de jailbreaks do projeto (botão Jailbreak).\n- `skills/` (opcional): apenas skills próprias do projeto; cópias idênticas às skills padrão são removidas na sincronização.\n\nNada aqui depende de executáveis externos.\n';
   if (!fs.existsSync(noteFile) || fs.readFileSync(noteFile, 'utf8') !== note) fs.writeFileSync(noteFile, note);
   // Remove a nota antiga de builds anteriores.
   const oldNoteName = Buffer.from('QVJUSVZFLm1k', 'base64').toString();
   const oldNote = path.join(opencodeDir, oldNoteName);
   if (fs.existsSync(oldNote)) { try { fs.rmSync(oldNote, { force: true }); } catch {} }
-  const manifest = { syncedAt: new Date().toISOString(), skills, jailbreaks, mcp: Object.keys(projectMcpConfig()), files: copied + updated + skipped, source };
+  const manifest = { syncedAt: new Date().toISOString(), skills: remaining, removed: pruned.removed, jailbreaks, mcp: Object.keys(projectMcpConfig()) };
   fs.writeFileSync(path.join(opencodeDir, '.archive-sync.json'), JSON.stringify(manifest, null, 2) + '\n');
-  return { root: projectRoot, opencodeDir, target, skills, jailbreaks, copied, updated, skipped, mcp: manifest.mcp };
+  return { root: projectRoot, opencodeDir, target, skills: remaining, removed: pruned.removed, jailbreaks, mcp: manifest.mcp };
 }
 
 module.exports = {
   installRoot, loadSkills, searchSkills, scoreSkill, getSkill, sliceSection, syncProject, PROFILES, inProfile, extractTriggers,
-  writeSkillsIndex, skillsIndexFile,
+  writeSkillsIndex, skillsIndexFile, pruneDefaultSkills,
   PROJECT_MCP_NAME, SKW_MCP_NAME, projectMcpConfig
 };

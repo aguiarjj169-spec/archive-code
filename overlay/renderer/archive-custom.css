@@ -1,7 +1,7 @@
 @import url('./archive-tokens.css');
 
 /* ================================================================
-   Archive Code v2.10.0 — identidade OLED
+   Archive Code v2.11.0 — identidade OLED
    Preto puro, menta como único acento, foto de fundo limpa, movimento curto.
    ================================================================ */
 
@@ -601,7 +601,7 @@ html[data-archive-compact="true"] .archive-tools .archive-mark { display: none; 
 }
 
 /* ================================================================
-   Archive Code v2.10.0 — fundos animados, hub de Configurações OLED,
+   Archive Code v2.11.0 — fundos animados, hub de Configurações OLED,
    foto limpa, APIs grátis na nuvem e atualização automática (pt-BR)
    ================================================================ */
 
