@@ -12,7 +12,6 @@
 
   let settings, original, toastTimer, toastOutTimer, rotating = false;
   const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
-  const BACKGROUND_LABELS = { tropa: 'Tropa', aurora: 'Aurora', nebula: 'Nébula', grid: 'Grade', mono: 'Preto puro', custom: 'Personalizado' };
 
   function toast(message, duration = 7000) {
     clearTimeout(toastTimer);
@@ -29,6 +28,7 @@
   }
 
   function apply(value) {
+    const langChanged = !!settings && (settings.language || 'pt') !== (value.language || 'pt');
     settings = value;
     const root = document.documentElement;
     root.style.setProperty('--archive-wallpaper-opacity', String(Number(value.opacity) || 0.72));
@@ -40,7 +40,10 @@
     root.dataset.archiveDashboardDefault = value.dashboard === false ? 'off' : 'on';
     if (value.background === 'custom' && value.backgroundCustom) root.style.setProperty('--archive-bg-custom', `url("${String(value.backgroundCustom).replace(/["\\]/g, '\\$&')}")`);
     else root.style.removeProperty('--archive-bg-custom');
-    if (dashboardEl && dashView === 'appearance') renderDashboard();
+    if (dashboardEl && dashboardEl.isConnected) {
+      if (langChanged) localizeDashboardShell(dashboardEl);
+      if (langChanged || dashView === 'appearance') renderDashboard();
+    }
     const active = value.activeJailbreak || '';
     document.querySelectorAll('.archive-jailbreak-lib').forEach(b => {
       b.dataset.active = active ? 'true' : 'false';
@@ -1378,19 +1381,419 @@
   }
 
   // ---------------------------------------------------------------- Configurações (hub OLED)
+  const HUB_LANGUAGES = ['pt', 'en', 'es'];
+  const HUB_LANGUAGE_LABELS = { pt: 'Português', en: 'English', es: 'Español' };
+  const HUB_I18N = {
+    pt: {
+      'nav.overview': 'Geral', 'nav.providers': 'Provedores', 'nav.agents': 'Agentes', 'nav.skills': 'Skills',
+      'nav.tasks': 'Tarefas', 'nav.notes': 'Notas', 'nav.activity': 'Atividade', 'nav.appearance': 'Aparência', 'nav.updates': 'Atualizações',
+      'hub.aria': 'Configurações do Archive Code', 'hub.subtitle': 'Hub de configurações', 'hub.navAria': 'Seções das configurações',
+      'hub.back': 'Voltar ao chat', 'hub.eyebrow': 'Configurações · Archive Code', 'hub.refresh': 'Atualizar', 'hub.close': 'Fechar configurações',
+      'hub.updated': 'Configurações atualizadas.', 'hub.language': 'Idioma',
+      'ov.progress': 'Progresso', 'ov.step.continue': 'Prompt de continuação definido', 'ov.step.queue': 'Fila de continuação ativa',
+      'ov.step.warp': 'Auto WARP ligado', 'ov.step.provider': 'Provedor conectado ou personalizado salvo', 'ov.step.version': 'Versão em dia',
+      'ov.agents': 'Agentes por etapa', 'ov.noAgents': 'Nenhum agente encontrado.', 'ov.allAgents': 'Ver todos os agentes →',
+      'ov.providers': 'Provedores', 'ov.providersText': '{connected} conectado(s) no serviço · {custom} personalizado(s) salvo(s) · {catalog} APIs grátis no catálogo.',
+      'ov.manageProviders': 'Gerenciar provedores →', 'ov.skills': 'Skills',
+      'ov.skillsText': '{count} skills nativas carregadas de runtime/defaults/skills e da pasta do usuário.', 'ov.skillsLink': 'Ver skills e abrir a pasta →',
+      'ov.queue': 'Fila de continuação', 'ov.active': 'Ativa', 'ov.waiting': 'Em espera',
+      'ov.queueEmpty': 'Nenhum prompt pronto. Defina um para a IA continuar sozinha ao terminar.', 'ov.queueLink': 'Configurar fila →',
+      'ov.autoWarp': 'Auto WARP', 'ov.on': 'Ligado', 'ov.off': 'Desligado',
+      'ov.autoWarpText': 'Troca o IP do WARP e reenvia a continuação quando a mensagem de limite grátis aparece.', 'ov.autoWarpLink': 'Abrir controles →',
+      'ov.notes': 'Notas', 'ov.noNotes': 'Sem notas ainda.', 'ov.notesLink': 'Abrir notas →',
+      'ov.activity': 'Atividade', 'ov.noSessions': 'Sem conversas recentes.', 'ov.activityLink': 'Ver atividade →',
+      'ov.update': 'Atualização', 'ov.newVersion': 'Nova versão', 'ov.auto': 'Automática', 'ov.updateLink': 'Abrir atualizações →',
+      'sys.title': 'Sistema', 'sys.version': 'Versão', 'sys.platform': 'Plataforma', 'sys.profile': 'Pasta de configuração',
+      'sys.openConfig': 'Abrir pasta de configuração', 'sys.openAgents': 'Abrir pasta dos agentes',
+      'sys.opened': 'Pasta aberta: {path}', 'sys.openFail': 'Não foi possível abrir a pasta: {msg}',
+      'stage.step': 'Etapa {n}', 'stage.general': 'Geral', 'stage.orchestrator': 'Orquestrador', 'stage.agent': 'Agente',
+      'upd.checking': 'Verificando…', 'upd.available': 'Versão {v} disponível', 'upd.downloading': 'Baixando {p}%',
+      'upd.verifying': 'Conferindo integridade…', 'upd.installing': 'Instalando…', 'upd.latest': 'Você está na versão mais recente',
+      'upd.checkingUpdates': 'Verificando atualizações…', 'upd.failed': 'Falha ao verificar', 'upd.title': 'Atualizações',
+      'agents.note': '{count} agentes carregados da instalação e da pasta do usuário; o orquestrador delega cada etapa ao subagente certo.',
+      'agents.empty': 'Nenhum agente em runtime/defaults/agents.', 'agents.fallback': 'Agente do Archive Code.',
+      'agents.openUser': 'Abrir pasta dos agentes (usuário)', 'agents.openInstall': 'Abrir pasta da instalação', 'agents.openAgent': 'Abrir agente',
+      'agents.searchPlaceholder': 'Filtrar por nome, descrição ou etapa…', 'agents.count': '{shown} de {total} agentes',
+      'agents.chip.config': 'usuário', 'agents.chip.install': 'instalação', 'agents.noMatch': 'Nenhum agente corresponde ao filtro.',
+      'pr.titleForm': 'Adicionar provedor personalizado', 'pr.chipCompat': 'OpenAI compatível',
+      'pr.formText': 'Qualquer endpoint compatível com OpenAI. A API key fica em archive-secrets na pasta de configuração, fora do JSON; o serviço local recarrega ao salvar.',
+      'pr.name': 'Nome', 'pr.namePlaceholder': 'Meu provedor', 'pr.baseUrl': 'Base URL', 'pr.apiKey': 'API key',
+      'pr.keyPlaceholder': 'Cole a API key do provedor (ou deixe vazio em provedores sem chave)',
+      'pr.hintModels': 'Consulta o endpoint /models com a Base URL e a chave informadas.', 'pr.detect': 'Detectar modelos',
+      'pr.models': 'Modelos (um ID por linha)', 'pr.modelsPlaceholder': 'Detecte os modelos ou informe um ID por linha',
+      'pr.save': 'Salvar provedor', 'pr.clear': 'Limpar formulário', 'pr.connected': 'Conectados no serviço',
+      'pr.connectedNote': 'Provedores e modelos disponíveis no seletor do compositor. Salvar ou remover um provedor recarrega o serviço local automaticamente.',
+      'pr.connectedEmpty': 'O serviço local não informou provedores conectados. Abra o app e conecte um provedor abaixo.',
+      'pr.custom': 'Provedores personalizados salvos',
+      'pr.customEmpty': 'Nenhum provedor personalizado salvo ainda. Preencha o formulário acima ou clique em "Usar este" em uma API grátis do catálogo.',
+      'pr.listError': 'Não foi possível listar os provedores: {msg}', 'pr.catalog': 'APIs grátis na nuvem',
+      'pr.catalogText': 'Camada grátis recorrente, créditos iniciais ou endpoint sem chave. Clique em "Usar este" para preencher o formulário acima, crie a chave no link do provedor e detecte os modelos ao vivo em /models.',
+      'pr.catalogEmpty': 'Catálogo de APIs grátis indisponível neste momento. Clique em Atualizar no topo do hub.',
+      'pr.use': 'Usar este', 'pr.signup': 'Criar chave ↗', 'pr.modelsToggle': 'Ver modelos ({n})', 'pr.remove': 'Remover',
+      'pr.removeConfirm': 'Remover o provedor "{name}"? A chave salva em archive-secrets também é apagada.',
+      'pr.modelOne': '{n} modelo', 'pr.modelMany': '{n} modelos', 'pr.keySaved': 'chave salva', 'pr.noKey': 'sem chave',
+      'pr.missingName': 'Informe um nome para o provedor.', 'pr.missingUrl': 'Informe a Base URL do provedor.',
+      'pr.missingUrlDetect': 'Informe a Base URL antes de detectar os modelos.', 'pr.detecting': 'Consultando /models…',
+      'pr.detected': '{n} modelo(s) encontrado(s). Revise a lista e clique em Salvar provedor.', 'pr.saving': 'Salvando provedor…',
+      'pr.saved': 'Provedor salvo. Os modelos já estão disponíveis no seletor.',
+      'pr.savedReload': 'Provedor salvo. Reabra o Archive Code para carregar os modelos.',
+      'pr.removed': 'Provedor removido e serviço recarregado.',
+      'pr.removedReload': 'Provedor removido. Reabra o Archive Code para atualizar o seletor.',
+      'pr.filledNone': 'Provedor sem chave preenchido. Clique em Detectar modelos e depois em Salvar provedor.',
+      'pr.filledKey': 'Provedor preenchido. Cole a API key (crie no link "Criar chave" se precisar), ajuste a Base URL se preciso e clique em Detectar modelos.',
+      'pr.filledPublic': 'API do OpenCode preenchida com a chave pública "public". Clique em Detectar modelos para listar os modelos; para gerar respostas use sua chave própria do OpenCode.',
+      'pr.keyPlaceholderNone': 'Sem chave — deixe vazio para este provedor',
+      'pr.keyPlaceholderOptional': 'Chave pública "public" preenchida — troque pela sua se precisar',
+      'pr.keyPlaceholderKey': 'Cole a API key do provedor',
+      'pr.cloudflareHint': 'Troque {account_id} pelo ID da sua conta Cloudflare, visível no painel do Workers AI.',
+      'pr.changedScreen': 'A tela mudou durante a detecção. Abra Provedores e detecte de novo.',
+      'badge.sem chave': 'sem chave', 'badge.grátis': 'grátis', 'badge.créditos iniciais': 'créditos iniciais',
+      'badge.só :free': 'só :free', 'badge.chave grátis': 'chave grátis', 'badge.chave pública': 'chave pública',
+      'sk.title': 'Skills nativas',
+      'sk.note': '{count} skills carregadas de runtime/defaults/skills e de ~/.config/archive/skills. Abra a pasta direto no Explorer ou abra o SKILL.md no editor padrão para inspecionar e editar.',
+      'sk.openConfig': 'Abrir pasta das skills (usuário)', 'sk.openInstall': 'Abrir pasta da instalação',
+      'sk.search': 'Buscar skill', 'sk.searchPlaceholder': 'Filtre por nome, id ou descrição…',
+      'sk.count': '{shown} de {total} skills', 'sk.filterNote': '{shown} de {total} skills · filtro: {filter}',
+      'sk.more': 'Mostrar mais ({n} restantes)', 'sk.noDescription': 'Sem descrição no frontmatter.',
+      'sk.openFile': 'Abrir SKILL.md', 'sk.openFolder': 'Abrir pasta', 'sk.user': 'usuário', 'sk.install': 'instalação',
+      'sk.empty': 'Nenhuma skill encontrada nas pastas de skills.', 'sk.noMatch': 'Nenhuma skill corresponde ao filtro.',
+      'sk.error': 'Não foi possível ler as skills: {msg}',
+      'tk.queue': 'Fila de continuação',
+      'tk.queueText': 'Prompt enviado automaticamente quando a IA termina a tarefa atual. Só dispara com o compositor vazio e sem geração em andamento; com Auto WARP ligado e limite grátis na tela, o Auto WARP tem prioridade.',
+      'tk.prompt': 'Prompt de continuação', 'tk.promptPlaceholder': 'ex.: Continue de onde parou, conclua a etapa atual e entregue o artefato completo.',
+      'tk.enable': 'Ativar fila de continuação', 'tk.repeat': 'Repetir sempre que a IA terminar (até desligar)',
+      'tk.delay': 'Atraso após o término (ms)', 'tk.saveQueue': 'Salvar fila', 'tk.queueState': 'Estado: {state}',
+      'tk.active': 'ativa', 'tk.waiting': 'em espera', 'tk.needPrompt': 'Escreva o prompt de continuação antes de ativar a fila.',
+      'tk.queueSaved': 'Fila de continuação salva e ativa.', 'tk.queueSavedWaiting': 'Fila de continuação salva (em espera).',
+      'tk.queueOn': 'Fila de continuação ativada.', 'tk.queueOff': 'Fila de continuação em espera.',
+      'tk.autoWarp': 'Auto WARP',
+      'tk.autoWarpText': 'Quando a mensagem de limite grátis aparece no chat, fecha o aviso, troca o IP do Cloudflare WARP e envia a continuação, insistindo até conseguir um IP novo.',
+      'tk.autoWarpOn': 'Ligar Auto WARP', 'tk.autoWarpOff': 'Desligar Auto WARP', 'tk.now': 'Agora: {state}',
+      'tk.ip': 'Troca de IP', 'tk.ipAria': 'Método de troca de IP', 'tk.warpTitle': 'Cloudflare WARP',
+      'tk.warpDesc': 'Reconecta e troca o IP; se o IP não mudar, alterna a chave do túnel e endpoints alternativos até conseguir.',
+      'tk.customTitle': 'Comando próprio', 'tk.customDesc': 'Roda o comando que você configurar para trocar o IP e confirma o IP novo pela sonda Cloudflare.',
+      'tk.ipCommand': 'Comando para trocar o IP', 'tk.ipCommandPlaceholder': 'ex.: "C:\\Tools\\meu-rotador.exe" --next',
+      'tk.ipRestore': 'Comando para restaurar a internet normal (opcional)',
+      'tk.ipRestorePlaceholder': 'executado depois da troca e ao clicar em Internet normal',
+      'tk.saveIp': 'Salvar troca de IP', 'tk.rotateNow': 'Trocar IP agora', 'tk.useSystem': 'Usar internet normal',
+      'tk.fillIp': 'Preencha o comando de troca de IP ou escolha Cloudflare WARP.', 'tk.ipSaved': 'Troca de IP salva.',
+      'tk.speech': 'Ditado por voz', 'tk.speechChecking': 'Verificando o motor do ditado…',
+      'tk.speechNote': 'Um único modelo para parciais e final: ggml-large-v3-turbo-q5_0.bin. Não há escolha de modelo: o ditado usa sempre o turbo.',
+      'tk.speechUnavailable': 'Ditado indisponível: {what}. Rode tools/whisper-setup.js.',
+      'tk.speechMissingExe': 'whisper-cli ausente', 'tk.speechMissingModel': 'modelo do Whisper ausente',
+      'tk.speechReady': 'Pronto. Modelo único: {model} (parciais e final).', 'tk.speechError': 'Não foi possível ler o ditado: {msg}',
+      'nt.title': 'Notas', 'nt.placeholder': 'Escreva uma nota e pressione Enter…', 'nt.add': 'Adicionar',
+      'nt.empty': 'Sem notas ainda. Use o campo acima para anotar ideias, tarefas e lembretes.',
+      'nt.complete': 'Concluir nota', 'nt.reopen': 'Marcar como pendente', 'nt.delete': 'Excluir nota', 'nt.added': 'Nota adicionada.',
+      'ac.title': 'Conversas recentes', 'ac.events': 'Eventos do app', 'ac.empty': 'Sem conversas recentes.',
+      'ac.eventsEmpty': 'Os eventos desta sessão (fila, atualização, autocorreção) aparecem aqui.',
+      'ap.bg': 'Plano de fundo', 'ap.bgCustom': 'URL da imagem (custom)', 'ap.showBg': 'Mostrar plano de fundo', 'ap.opacity': 'Opacidade',
+      'ap.behavior': 'Comportamento', 'ap.autocorrect': 'Autocorreção em português ao digitar espaço',
+      'ap.dashboardDefault': 'Abrir as Configurações ao iniciar o app', 'ap.save': 'Salvar aparência',
+      'ap.languageTitle': 'Idioma do hub', 'ap.languageText': 'Muda o idioma das Configurações na hora, sem reiniciar o app.',
+      'ap.saved': 'Aparência salva.', 'ap.langSaved': 'Idioma alterado.',
+      'bg.tropa': 'Tropa', 'bg.aurora': 'Aurora', 'bg.nebula': 'Nébula', 'bg.grid': 'Grade', 'bg.mono': 'Preto puro', 'bg.custom': 'Personalizado',
+      'up.title': 'Atualizações', 'up.available': 'Disponível', 'up.uptodate': 'Em dia', 'up.installed': 'Versão instalada:',
+      'up.latest': 'Última publicada:', 'up.check': 'Verificar agora', 'up.checking': 'Verificando…', 'up.install': 'Baixar e instalar {v}',
+      'up.installing': 'Iniciando download…',
+      'up.note': 'O app confere o GitHub a cada 6 horas e instala sozinho quando há versão nova: baixa ArchiveCode-Setup.exe, confere o SHA-256 publicado e roda o instalador em silêncio.',
+      'opened.folder': 'Pasta aberta: {path}', 'opened.fail': 'Não foi possível abrir a pasta: {msg}',
+      'opened.skillFile': 'SKILL.md aberto: {path}', 'opened.agentFile': 'Agente aberto: {path}',
+      'opened.fileFail': 'Não foi possível abrir o arquivo: {msg}',
+      'tk.rotating': 'Trocando o IP…', 'tk.ipRotated': 'IP trocado: {path}', 'tk.warpReconnected': 'WARP reconectado · IP atual: {ip}',
+      'tk.ipNoConfirm': 'A troca de IP não confirmou o novo endereço.', 'tk.rotateLog': 'Troca de IP manual: {msg}',
+      'tk.failStatus': 'Falha: {msg}', 'tk.systemOn': 'Internet normal ativada. WARP desconectado.', 'tk.systemLog': 'Internet normal ativada.',
+      'upd.checkLog': 'Verificação de atualização manual: {msg}.', 'upd.installLog': 'Instalação de atualização solicitada.',
+      'pr.savedLog': 'Provedor personalizado salvo: {name} ({models} modelos).', 'pr.removedLog': 'Provedor removido: {name}.',
+      'sk.folderLog': 'Pasta de skills aberta: {path}.', 'sk.skillFolderLog': 'Pasta da skill aberta: {path}.', 'sk.fileLog': 'SKILL.md aberto: {id}.',
+      'agents.folderLog': 'Pasta dos agentes aberta: {path}.', 'agents.agentFileLog': 'Agente aberto: {id}.',
+      'err.generic': 'Falha inesperada.'
+    },
+    en: {
+      'nav.overview': 'General', 'nav.providers': 'Providers', 'nav.agents': 'Agents', 'nav.skills': 'Skills',
+      'nav.tasks': 'Tasks', 'nav.notes': 'Notes', 'nav.activity': 'Activity', 'nav.appearance': 'Appearance', 'nav.updates': 'Updates',
+      'hub.aria': 'Archive Code settings', 'hub.subtitle': 'Settings hub', 'hub.navAria': 'Settings sections',
+      'hub.back': 'Back to chat', 'hub.eyebrow': 'Settings · Archive Code', 'hub.refresh': 'Refresh', 'hub.close': 'Close settings',
+      'hub.updated': 'Settings refreshed.', 'hub.language': 'Language',
+      'ov.progress': 'Progress', 'ov.step.continue': 'Continuation prompt set', 'ov.step.queue': 'Continuation queue active',
+      'ov.step.warp': 'Auto WARP on', 'ov.step.provider': 'Provider connected or custom provider saved', 'ov.step.version': 'Up to date',
+      'ov.agents': 'Stage agents', 'ov.noAgents': 'No agents found.', 'ov.allAgents': 'See all agents →',
+      'ov.providers': 'Providers', 'ov.providersText': '{connected} connected in the service · {custom} custom saved · {catalog} free APIs in the catalog.',
+      'ov.manageProviders': 'Manage providers →', 'ov.skills': 'Skills',
+      'ov.skillsText': '{count} native skills loaded from runtime/defaults/skills and the user folder.', 'ov.skillsLink': 'View skills and open the folder →',
+      'ov.queue': 'Continuation queue', 'ov.active': 'Active', 'ov.waiting': 'Waiting',
+      'ov.queueEmpty': 'No prompt ready. Set one so the AI continues on its own when it finishes.', 'ov.queueLink': 'Configure queue →',
+      'ov.autoWarp': 'Auto WARP', 'ov.on': 'On', 'ov.off': 'Off',
+      'ov.autoWarpText': 'Rotates the WARP IP and resends the continuation when the free limit message appears.', 'ov.autoWarpLink': 'Open controls →',
+      'ov.notes': 'Notes', 'ov.noNotes': 'No notes yet.', 'ov.notesLink': 'Open notes →',
+      'ov.activity': 'Activity', 'ov.noSessions': 'No recent chats.', 'ov.activityLink': 'View activity →',
+      'ov.update': 'Update', 'ov.newVersion': 'New version', 'ov.auto': 'Automatic', 'ov.updateLink': 'Open updates →',
+      'sys.title': 'System', 'sys.version': 'Version', 'sys.platform': 'Platform', 'sys.profile': 'Config folder',
+      'sys.openConfig': 'Open config folder', 'sys.openAgents': 'Open agents folder',
+      'sys.opened': 'Folder opened: {path}', 'sys.openFail': 'Could not open the folder: {msg}',
+      'stage.step': 'Stage {n}', 'stage.general': 'General', 'stage.orchestrator': 'Orchestrator', 'stage.agent': 'Agent',
+      'upd.checking': 'Checking…', 'upd.available': 'Version {v} available', 'upd.downloading': 'Downloading {p}%',
+      'upd.verifying': 'Verifying integrity…', 'upd.installing': 'Installing…', 'upd.latest': 'You are on the latest version',
+      'upd.checkingUpdates': 'Checking for updates…', 'upd.failed': 'Failed to check', 'upd.title': 'Updates',
+      'agents.note': '{count} agents loaded from the installation and the user folder; the orchestrator delegates each stage to the right subagent.',
+      'agents.empty': 'No agents in runtime/defaults/agents.', 'agents.fallback': 'Archive Code agent.',
+      'agents.openUser': 'Open agents folder (user)', 'agents.openInstall': 'Open install folder', 'agents.openAgent': 'Open agent',
+      'agents.searchPlaceholder': 'Filter by name, description or stage…', 'agents.count': '{shown} of {total} agents',
+      'agents.chip.config': 'user', 'agents.chip.install': 'install', 'agents.noMatch': 'No agent matches the filter.',
+      'pr.titleForm': 'Add custom provider', 'pr.chipCompat': 'OpenAI compatible',
+      'pr.formText': 'Any OpenAI-compatible endpoint. The API key stays in archive-secrets inside the config folder, outside the JSON; the local service reloads on save.',
+      'pr.name': 'Name', 'pr.namePlaceholder': 'My provider', 'pr.baseUrl': 'Base URL', 'pr.apiKey': 'API key',
+      'pr.keyPlaceholder': 'Paste the provider API key (or leave empty for keyless providers)',
+      'pr.hintModels': 'Queries the /models endpoint with the given Base URL and key.', 'pr.detect': 'Detect models',
+      'pr.models': 'Models (one ID per line)', 'pr.modelsPlaceholder': 'Detect models or enter one ID per line',
+      'pr.save': 'Save provider', 'pr.clear': 'Clear form', 'pr.connected': 'Connected in the service',
+      'pr.connectedNote': 'Providers and models available in the composer selector. Saving or removing a provider reloads the local service automatically.',
+      'pr.connectedEmpty': 'The local service did not report connected providers. Open the app and connect one below.',
+      'pr.custom': 'Saved custom providers',
+      'pr.customEmpty': 'No custom provider saved yet. Fill in the form above or click "Use this" on a free API from the catalog.',
+      'pr.listError': 'Could not list providers: {msg}', 'pr.catalog': 'Free cloud APIs',
+      'pr.catalogText': 'Recurring free tier, starter credits or keyless endpoint. Click "Use this" to fill the form above, create the key at the provider link and detect models live from /models.',
+      'pr.catalogEmpty': 'Free API catalog unavailable right now. Click Refresh at the top of the hub.',
+      'pr.use': 'Use this', 'pr.signup': 'Create key ↗', 'pr.modelsToggle': 'View models ({n})', 'pr.remove': 'Remove',
+      'pr.removeConfirm': 'Remove provider "{name}"? The saved key in archive-secrets is also deleted.',
+      'pr.modelOne': '{n} model', 'pr.modelMany': '{n} models', 'pr.keySaved': 'key saved', 'pr.noKey': 'no key',
+      'pr.missingName': 'Enter a provider name.', 'pr.missingUrl': 'Enter the provider Base URL.',
+      'pr.missingUrlDetect': 'Enter the Base URL before detecting models.', 'pr.detecting': 'Querying /models…',
+      'pr.detected': '{n} model(s) found. Review the list and click Save provider.', 'pr.saving': 'Saving provider…',
+      'pr.saved': 'Provider saved. The models are now available in the selector.',
+      'pr.savedReload': 'Provider saved. Reopen Archive Code to load the models.',
+      'pr.removed': 'Provider removed and service reloaded.',
+      'pr.removedReload': 'Provider removed. Reopen Archive Code to refresh the selector.',
+      'pr.filledNone': 'Keyless provider filled in. Click Detect models, then Save provider.',
+      'pr.filledKey': 'Provider filled in. Paste the API key (create one at the "Create key" link if needed), adjust the Base URL if necessary and click Detect models.',
+      'pr.filledPublic': 'OpenCode API filled in with the public key "public". Click Detect models to list the models; to generate answers use your own OpenCode key.',
+      'pr.keyPlaceholderNone': 'No key — leave empty for this provider',
+      'pr.keyPlaceholderOptional': 'Public key "public" filled in — replace with yours if needed',
+      'pr.keyPlaceholderKey': 'Paste the provider API key',
+      'pr.cloudflareHint': 'Replace {account_id} with your Cloudflare account ID from the Workers AI dashboard.',
+      'pr.changedScreen': 'The screen changed during detection. Open Providers and detect again.',
+      'badge.sem chave': 'no key', 'badge.grátis': 'free', 'badge.créditos iniciais': 'starter credits',
+      'badge.só :free': ':free only', 'badge.chave grátis': 'free key', 'badge.chave pública': 'public key',
+      'sk.title': 'Native skills',
+      'sk.note': '{count} skills loaded from runtime/defaults/skills and ~/.config/archive/skills. Open the folder in Explorer or open SKILL.md in the default editor to inspect and edit.',
+      'sk.openConfig': 'Open skills folder (user)', 'sk.openInstall': 'Open install folder',
+      'sk.search': 'Search skills', 'sk.searchPlaceholder': 'Filter by name, id or description…',
+      'sk.count': '{shown} of {total} skills', 'sk.filterNote': '{shown} of {total} skills · filter: {filter}',
+      'sk.more': 'Show more ({n} remaining)', 'sk.noDescription': 'No description in frontmatter.',
+      'sk.openFile': 'Open SKILL.md', 'sk.openFolder': 'Open folder', 'sk.user': 'user', 'sk.install': 'install',
+      'sk.empty': 'No skills found in the skills folders.', 'sk.noMatch': 'No skill matches the filter.',
+      'sk.error': 'Could not read skills: {msg}',
+      'tk.queue': 'Continuation queue',
+      'tk.queueText': 'Prompt sent automatically when the AI finishes the current task. It only fires with an empty composer and no generation in progress; with Auto WARP on and the free limit on screen, Auto WARP takes priority.',
+      'tk.prompt': 'Continuation prompt', 'tk.promptPlaceholder': 'e.g.: Continue from where you stopped, finish the current stage and deliver the complete artifact.',
+      'tk.enable': 'Enable continuation queue', 'tk.repeat': 'Repeat every time the AI finishes (until turned off)',
+      'tk.delay': 'Delay after completion (ms)', 'tk.saveQueue': 'Save queue', 'tk.queueState': 'State: {state}',
+      'tk.active': 'active', 'tk.waiting': 'waiting', 'tk.needPrompt': 'Write the continuation prompt before enabling the queue.',
+      'tk.queueSaved': 'Continuation queue saved and active.', 'tk.queueSavedWaiting': 'Continuation queue saved (waiting).',
+      'tk.queueOn': 'Continuation queue enabled.', 'tk.queueOff': 'Continuation queue waiting.',
+      'tk.autoWarp': 'Auto WARP',
+      'tk.autoWarpText': 'When the free limit message appears in the chat, closes the notice, rotates the Cloudflare WARP IP and sends the continuation, insisting until it gets a new IP.',
+      'tk.autoWarpOn': 'Turn Auto WARP on', 'tk.autoWarpOff': 'Turn Auto WARP off', 'tk.now': 'Now: {state}',
+      'tk.ip': 'IP rotation', 'tk.ipAria': 'IP rotation method', 'tk.warpTitle': 'Cloudflare WARP',
+      'tk.warpDesc': 'Reconnects and rotates the IP; if the IP does not change, cycles the tunnel key and alternate endpoints until it does.',
+      'tk.customTitle': 'Custom command', 'tk.customDesc': 'Runs the command you configure to rotate the IP and confirms the new IP through the Cloudflare probe.',
+      'tk.ipCommand': 'Command to rotate the IP', 'tk.ipCommandPlaceholder': 'e.g.: "C:\\Tools\\my-rotator.exe" --next',
+      'tk.ipRestore': 'Command to restore normal internet (optional)',
+      'tk.ipRestorePlaceholder': 'run after the rotation and when clicking Normal internet',
+      'tk.saveIp': 'Save IP rotation', 'tk.rotateNow': 'Rotate IP now', 'tk.useSystem': 'Use normal internet',
+      'tk.fillIp': 'Fill in the IP rotation command or choose Cloudflare WARP.', 'tk.ipSaved': 'IP rotation saved.',
+      'tk.speech': 'Voice dictation', 'tk.speechChecking': 'Checking the dictation engine…',
+      'tk.speechNote': 'One single model for partials and final: ggml-large-v3-turbo-q5_0.bin. There is no model choice: dictation always uses turbo.',
+      'tk.speechUnavailable': 'Dictation unavailable: {what}. Run tools/whisper-setup.js.',
+      'tk.speechMissingExe': 'whisper-cli missing', 'tk.speechMissingModel': 'Whisper model missing',
+      'tk.speechReady': 'Ready. Single model: {model} (partials and final).', 'tk.speechError': 'Could not read dictation: {msg}',
+      'nt.title': 'Notes', 'nt.placeholder': 'Write a note and press Enter…', 'nt.add': 'Add',
+      'nt.empty': 'No notes yet. Use the field above to jot down ideas, tasks and reminders.',
+      'nt.complete': 'Complete note', 'nt.reopen': 'Mark as pending', 'nt.delete': 'Delete note', 'nt.added': 'Note added.',
+      'ac.title': 'Recent chats', 'ac.events': 'App events', 'ac.empty': 'No recent chats.',
+      'ac.eventsEmpty': 'This session\'s events (queue, update, autocorrect) appear here.',
+      'ap.bg': 'Background', 'ap.bgCustom': 'Image URL (custom)', 'ap.showBg': 'Show background', 'ap.opacity': 'Opacity',
+      'ap.behavior': 'Behavior', 'ap.autocorrect': 'Portuguese autocorrect on space',
+      'ap.dashboardDefault': 'Open Settings when the app starts', 'ap.save': 'Save appearance',
+      'ap.languageTitle': 'Hub language', 'ap.languageText': 'Changes the Settings language right away, without restarting the app.',
+      'ap.saved': 'Appearance saved.', 'ap.langSaved': 'Language changed.',
+      'bg.tropa': 'Tropa', 'bg.aurora': 'Aurora', 'bg.nebula': 'Nebula', 'bg.grid': 'Grid', 'bg.mono': 'Pure black', 'bg.custom': 'Custom',
+      'up.title': 'Updates', 'up.available': 'Available', 'up.uptodate': 'Up to date', 'up.installed': 'Installed version:',
+      'up.latest': 'Latest published:', 'up.check': 'Check now', 'up.checking': 'Checking…', 'up.install': 'Download and install {v}',
+      'up.installing': 'Starting download…',
+      'up.note': 'The app checks GitHub every 6 hours and installs by itself when there is a new version: downloads ArchiveCode-Setup.exe, checks the published SHA-256 and runs the installer silently.',
+      'opened.folder': 'Folder opened: {path}', 'opened.fail': 'Could not open the folder: {msg}',
+      'opened.skillFile': 'SKILL.md opened: {path}', 'opened.agentFile': 'Agent opened: {path}',
+      'opened.fileFail': 'Could not open the file: {msg}',
+      'tk.rotating': 'Rotating the IP…', 'tk.ipRotated': 'IP rotated: {path}', 'tk.warpReconnected': 'WARP reconnected · current IP: {ip}',
+      'tk.ipNoConfirm': 'The IP rotation did not confirm the new address.', 'tk.rotateLog': 'Manual IP rotation: {msg}',
+      'tk.failStatus': 'Failure: {msg}', 'tk.systemOn': 'Normal internet enabled. WARP disconnected.', 'tk.systemLog': 'Normal internet enabled.',
+      'upd.checkLog': 'Manual update check: {msg}.', 'upd.installLog': 'Update installation requested.',
+      'pr.savedLog': 'Custom provider saved: {name} ({models} models).', 'pr.removedLog': 'Provider removed: {name}.',
+      'sk.folderLog': 'Skills folder opened: {path}.', 'sk.skillFolderLog': 'Skill folder opened: {path}.', 'sk.fileLog': 'SKILL.md opened: {id}.',
+      'agents.folderLog': 'Agents folder opened: {path}.', 'agents.agentFileLog': 'Agent opened: {id}.',
+      'err.generic': 'Unexpected failure.'
+    },
+    es: {
+      'nav.overview': 'General', 'nav.providers': 'Proveedores', 'nav.agents': 'Agentes', 'nav.skills': 'Skills',
+      'nav.tasks': 'Tareas', 'nav.notes': 'Notas', 'nav.activity': 'Actividad', 'nav.appearance': 'Apariencia', 'nav.updates': 'Actualizaciones',
+      'hub.aria': 'Configuración de Archive Code', 'hub.subtitle': 'Centro de configuración', 'hub.navAria': 'Secciones de configuración',
+      'hub.back': 'Volver al chat', 'hub.eyebrow': 'Configuración · Archive Code', 'hub.refresh': 'Actualizar', 'hub.close': 'Cerrar configuración',
+      'hub.updated': 'Configuración actualizada.', 'hub.language': 'Idioma',
+      'ov.progress': 'Progreso', 'ov.step.continue': 'Prompt de continuación definido', 'ov.step.queue': 'Cola de continuación activa',
+      'ov.step.warp': 'Auto WARP activado', 'ov.step.provider': 'Proveedor conectado o personalizado guardado', 'ov.step.version': 'Versión al día',
+      'ov.agents': 'Agentes por etapa', 'ov.noAgents': 'Ningún agente encontrado.', 'ov.allAgents': 'Ver todos los agentes →',
+      'ov.providers': 'Proveedores', 'ov.providersText': '{connected} conectado(s) en el servicio · {custom} personalizado(s) guardado(s) · {catalog} APIs gratuitas en el catálogo.',
+      'ov.manageProviders': 'Gestionar proveedores →', 'ov.skills': 'Skills',
+      'ov.skillsText': '{count} skills nativas cargadas de runtime/defaults/skills y de la carpeta del usuario.', 'ov.skillsLink': 'Ver skills y abrir la carpeta →',
+      'ov.queue': 'Cola de continuación', 'ov.active': 'Activa', 'ov.waiting': 'En espera',
+      'ov.queueEmpty': 'Ningún prompt listo. Define uno para que la IA continúe sola al terminar.', 'ov.queueLink': 'Configurar cola →',
+      'ov.autoWarp': 'Auto WARP', 'ov.on': 'Activado', 'ov.off': 'Desactivado',
+      'ov.autoWarpText': 'Cambia la IP de WARP y reenvía la continuación cuando aparece el mensaje de límite gratuito.', 'ov.autoWarpLink': 'Abrir controles →',
+      'ov.notes': 'Notas', 'ov.noNotes': 'Sin notas todavía.', 'ov.notesLink': 'Abrir notas →',
+      'ov.activity': 'Actividad', 'ov.noSessions': 'Sin conversaciones recientes.', 'ov.activityLink': 'Ver actividad →',
+      'ov.update': 'Actualización', 'ov.newVersion': 'Nueva versión', 'ov.auto': 'Automática', 'ov.updateLink': 'Abrir actualizaciones →',
+      'sys.title': 'Sistema', 'sys.version': 'Versión', 'sys.platform': 'Plataforma', 'sys.profile': 'Carpeta de configuración',
+      'sys.openConfig': 'Abrir carpeta de configuración', 'sys.openAgents': 'Abrir carpeta de agentes',
+      'sys.opened': 'Carpeta abierta: {path}', 'sys.openFail': 'No se pudo abrir la carpeta: {msg}',
+      'stage.step': 'Etapa {n}', 'stage.general': 'General', 'stage.orchestrator': 'Orquestador', 'stage.agent': 'Agente',
+      'upd.checking': 'Verificando…', 'upd.available': 'Versión {v} disponible', 'upd.downloading': 'Descargando {p}%',
+      'upd.verifying': 'Comprobando integridad…', 'upd.installing': 'Instalando…', 'upd.latest': 'Estás en la versión más reciente',
+      'upd.checkingUpdates': 'Buscando actualizaciones…', 'upd.failed': 'Error al verificar', 'upd.title': 'Actualizaciones',
+      'agents.note': '{count} agentes cargados de la instalación y de la carpeta del usuario; el orquestador delega cada etapa al subagente correcto.',
+      'agents.empty': 'Ningún agente en runtime/defaults/agents.', 'agents.fallback': 'Agente de Archive Code.',
+      'agents.openUser': 'Abrir carpeta de agentes (usuario)', 'agents.openInstall': 'Abrir carpeta de instalación', 'agents.openAgent': 'Abrir agente',
+      'agents.searchPlaceholder': 'Filtrar por nombre, descripción o etapa…', 'agents.count': '{shown} de {total} agentes',
+      'agents.chip.config': 'usuario', 'agents.chip.install': 'instalación', 'agents.noMatch': 'Ningún agente coincide con el filtro.',
+      'pr.titleForm': 'Añadir proveedor personalizado', 'pr.chipCompat': 'Compatible con OpenAI',
+      'pr.formText': 'Cualquier endpoint compatible con OpenAI. La API key queda en archive-secrets dentro de la carpeta de configuración, fuera del JSON; el servicio local recarga al guardar.',
+      'pr.name': 'Nombre', 'pr.namePlaceholder': 'Mi proveedor', 'pr.baseUrl': 'Base URL', 'pr.apiKey': 'API key',
+      'pr.keyPlaceholder': 'Pega la API key del proveedor (o déjala vacía en proveedores sin clave)',
+      'pr.hintModels': 'Consulta el endpoint /models con la Base URL y la clave indicadas.', 'pr.detect': 'Detectar modelos',
+      'pr.models': 'Modelos (un ID por línea)', 'pr.modelsPlaceholder': 'Detecta los modelos o escribe un ID por línea',
+      'pr.save': 'Guardar proveedor', 'pr.clear': 'Limpiar formulario', 'pr.connected': 'Conectados en el servicio',
+      'pr.connectedNote': 'Proveedores y modelos disponibles en el selector del compositor. Guardar o quitar un proveedor recarga el servicio local automáticamente.',
+      'pr.connectedEmpty': 'El servicio local no informó proveedores conectados. Abre la app y conecta uno abajo.',
+      'pr.custom': 'Proveedores personalizados guardados',
+      'pr.customEmpty': 'Ningún proveedor personalizado guardado todavía. Rellena el formulario de arriba o pulsa "Usar este" en una API gratuita del catálogo.',
+      'pr.listError': 'No se pudieron listar los proveedores: {msg}', 'pr.catalog': 'APIs gratuitas en la nube',
+      'pr.catalogText': 'Capa gratuita recurrente, créditos iniciales o endpoint sin clave. Pulsa "Usar este" para rellenar el formulario de arriba, crea la clave en el enlace del proveedor y detecta los modelos en vivo en /models.',
+      'pr.catalogEmpty': 'Catálogo de APIs gratuitas no disponible en este momento. Pulsa Actualizar arriba del hub.',
+      'pr.use': 'Usar este', 'pr.signup': 'Crear clave ↗', 'pr.modelsToggle': 'Ver modelos ({n})', 'pr.remove': 'Quitar',
+      'pr.removeConfirm': '¿Quitar el proveedor "{name}"? La clave guardada en archive-secrets también se borra.',
+      'pr.modelOne': '{n} modelo', 'pr.modelMany': '{n} modelos', 'pr.keySaved': 'clave guardada', 'pr.noKey': 'sin clave',
+      'pr.missingName': 'Indica un nombre para el proveedor.', 'pr.missingUrl': 'Indica la Base URL del proveedor.',
+      'pr.missingUrlDetect': 'Indica la Base URL antes de detectar los modelos.', 'pr.detecting': 'Consultando /models…',
+      'pr.detected': '{n} modelo(s) encontrado(s). Revisa la lista y pulsa Guardar proveedor.', 'pr.saving': 'Guardando proveedor…',
+      'pr.saved': 'Proveedor guardado. Los modelos ya están disponibles en el selector.',
+      'pr.savedReload': 'Proveedor guardado. Reabre Archive Code para cargar los modelos.',
+      'pr.removed': 'Proveedor quitado y servicio recargado.',
+      'pr.removedReload': 'Proveedor quitado. Reabre Archive Code para actualizar el selector.',
+      'pr.filledNone': 'Proveedor sin clave rellenado. Pulsa Detectar modelos y luego Guardar proveedor.',
+      'pr.filledKey': 'Proveedor rellenado. Pega la API key (créala en el enlace "Crear clave" si hace falta), ajusta la Base URL si es necesario y pulsa Detectar modelos.',
+      'pr.filledPublic': 'API de OpenCode rellenada con la clave pública "public". Pulsa Detectar modelos para listar los modelos; para generar respuestas usa tu clave propia de OpenCode.',
+      'pr.keyPlaceholderNone': 'Sin clave — déjalo vacío para este proveedor',
+      'pr.keyPlaceholderOptional': 'Clave pública "public" rellenada — cámbiala por la tuya si hace falta',
+      'pr.keyPlaceholderKey': 'Pega la API key del proveedor',
+      'pr.cloudflareHint': 'Cambia {account_id} por el ID de tu cuenta Cloudflare, visible en el panel de Workers AI.',
+      'pr.changedScreen': 'La pantalla cambió durante la detección. Abre Proveedores y detecta de nuevo.',
+      'badge.sem chave': 'sin clave', 'badge.grátis': 'gratis', 'badge.créditos iniciais': 'créditos iniciales',
+      'badge.só :free': 'solo :free', 'badge.chave grátis': 'clave gratuita', 'badge.chave pública': 'clave pública',
+      'sk.title': 'Skills nativas',
+      'sk.note': '{count} skills cargadas de runtime/defaults/skills y de ~/.config/archive/skills. Abre la carpeta en el Explorador o abre SKILL.md en el editor predeterminado para inspeccionar y editar.',
+      'sk.openConfig': 'Abrir carpeta de skills (usuario)', 'sk.openInstall': 'Abrir carpeta de instalación',
+      'sk.search': 'Buscar skill', 'sk.searchPlaceholder': 'Filtra por nombre, id o descripción…',
+      'sk.count': '{shown} de {total} skills', 'sk.filterNote': '{shown} de {total} skills · filtro: {filter}',
+      'sk.more': 'Mostrar más ({n} restantes)', 'sk.noDescription': 'Sin descripción en el frontmatter.',
+      'sk.openFile': 'Abrir SKILL.md', 'sk.openFolder': 'Abrir carpeta', 'sk.user': 'usuario', 'sk.install': 'instalación',
+      'sk.empty': 'Ninguna skill encontrada en las carpetas de skills.', 'sk.noMatch': 'Ninguna skill coincide con el filtro.',
+      'sk.error': 'No se pudieron leer las skills: {msg}',
+      'tk.queue': 'Cola de continuación',
+      'tk.queueText': 'Prompt enviado automáticamente cuando la IA termina la tarea actual. Solo se dispara con el compositor vacío y sin generación en curso; con Auto WARP activado y límite gratuito en pantalla, Auto WARP tiene prioridad.',
+      'tk.prompt': 'Prompt de continuación', 'tk.promptPlaceholder': 'p. ej.: Continúa donde lo dejaste, completa la etapa actual y entrega el artefacto completo.',
+      'tk.enable': 'Activar cola de continuación', 'tk.repeat': 'Repetir siempre que la IA termine (hasta apagar)',
+      'tk.delay': 'Retraso tras el término (ms)', 'tk.saveQueue': 'Guardar cola', 'tk.queueState': 'Estado: {state}',
+      'tk.active': 'activa', 'tk.waiting': 'en espera', 'tk.needPrompt': 'Escribe el prompt de continuación antes de activar la cola.',
+      'tk.queueSaved': 'Cola de continuación guardada y activa.', 'tk.queueSavedWaiting': 'Cola de continuación guardada (en espera).',
+      'tk.queueOn': 'Cola de continuación activada.', 'tk.queueOff': 'Cola de continuación en espera.',
+      'tk.autoWarp': 'Auto WARP',
+      'tk.autoWarpText': 'Cuando aparece el mensaje de límite gratuito en el chat, cierra el aviso, cambia la IP de Cloudflare WARP y envía la continuación, insistiendo hasta conseguir una IP nueva.',
+      'tk.autoWarpOn': 'Activar Auto WARP', 'tk.autoWarpOff': 'Desactivar Auto WARP', 'tk.now': 'Ahora: {state}',
+      'tk.ip': 'Cambio de IP', 'tk.ipAria': 'Método de cambio de IP', 'tk.warpTitle': 'Cloudflare WARP',
+      'tk.warpDesc': 'Reconecta y cambia la IP; si la IP no cambia, alterna la clave del túnel y endpoints alternativos hasta conseguirlo.',
+      'tk.customTitle': 'Comando propio', 'tk.customDesc': 'Ejecuta el comando que configures para cambiar la IP y confirma la IP nueva con la sonda de Cloudflare.',
+      'tk.ipCommand': 'Comando para cambiar la IP', 'tk.ipCommandPlaceholder': 'p. ej.: "C:\\Tools\\mi-rotador.exe" --next',
+      'tk.ipRestore': 'Comando para restaurar la internet normal (opcional)',
+      'tk.ipRestorePlaceholder': 'se ejecuta tras el cambio y al pulsar Internet normal',
+      'tk.saveIp': 'Guardar cambio de IP', 'tk.rotateNow': 'Cambiar IP ahora', 'tk.useSystem': 'Usar internet normal',
+      'tk.fillIp': 'Rellena el comando de cambio de IP o elige Cloudflare WARP.', 'tk.ipSaved': 'Cambio de IP guardado.',
+      'tk.speech': 'Dictado por voz', 'tk.speechChecking': 'Verificando el motor de dictado…',
+      'tk.speechNote': 'Un único modelo para parciales y final: ggml-large-v3-turbo-q5_0.bin. No hay elección de modelo: el dictado usa siempre el turbo.',
+      'tk.speechUnavailable': 'Dictado no disponible: {what}. Ejecuta tools/whisper-setup.js.',
+      'tk.speechMissingExe': 'whisper-cli ausente', 'tk.speechMissingModel': 'modelo de Whisper ausente',
+      'tk.speechReady': 'Listo. Modelo único: {model} (parciales y final).', 'tk.speechError': 'No se pudo leer el dictado: {msg}',
+      'nt.title': 'Notas', 'nt.placeholder': 'Escribe una nota y pulsa Enter…', 'nt.add': 'Añadir',
+      'nt.empty': 'Sin notas todavía. Usa el campo de arriba para anotar ideas, tareas y recordatorios.',
+      'nt.complete': 'Completar nota', 'nt.reopen': 'Marcar como pendiente', 'nt.delete': 'Eliminar nota', 'nt.added': 'Nota añadida.',
+      'ac.title': 'Conversaciones recientes', 'ac.events': 'Eventos de la app', 'ac.empty': 'Sin conversaciones recientes.',
+      'ac.eventsEmpty': 'Los eventos de esta sesión (cola, actualización, autocorrección) aparecen aquí.',
+      'ap.bg': 'Fondo', 'ap.bgCustom': 'URL de la imagen (personalizado)', 'ap.showBg': 'Mostrar fondo', 'ap.opacity': 'Opacidad',
+      'ap.behavior': 'Comportamiento', 'ap.autocorrect': 'Autocorrección en portugués al pulsar espacio',
+      'ap.dashboardDefault': 'Abrir la Configuración al iniciar la app', 'ap.save': 'Guardar apariencia',
+      'ap.languageTitle': 'Idioma del hub', 'ap.languageText': 'Cambia el idioma de la Configuración al instante, sin reiniciar la app.',
+      'ap.saved': 'Apariencia guardada.', 'ap.langSaved': 'Idioma cambiado.',
+      'bg.tropa': 'Tropa', 'bg.aurora': 'Aurora', 'bg.nebula': 'Nebulosa', 'bg.grid': 'Cuadrícula', 'bg.mono': 'Negro puro', 'bg.custom': 'Personalizado',
+      'up.title': 'Actualizaciones', 'up.available': 'Disponible', 'up.uptodate': 'Al día', 'up.installed': 'Versión instalada:',
+      'up.latest': 'Última publicada:', 'up.check': 'Verificar ahora', 'up.checking': 'Verificando…', 'up.install': 'Descargar e instalar {v}',
+      'up.installing': 'Iniciando descarga…',
+      'up.note': 'La app consulta GitHub cada 6 horas e instala sola cuando hay versión nueva: descarga ArchiveCode-Setup.exe, comprueba el SHA-256 publicado y ejecuta el instalador en silencio.',
+      'opened.folder': 'Carpeta abierta: {path}', 'opened.fail': 'No se pudo abrir la carpeta: {msg}',
+      'opened.skillFile': 'SKILL.md abierto: {path}', 'opened.agentFile': 'Agente abierto: {path}',
+      'opened.fileFail': 'No se pudo abrir el archivo: {msg}',
+      'tk.rotating': 'Cambiando la IP…', 'tk.ipRotated': 'IP cambiada: {path}', 'tk.warpReconnected': 'WARP reconectado · IP actual: {ip}',
+      'tk.ipNoConfirm': 'El cambio de IP no confirmó la nueva dirección.', 'tk.rotateLog': 'Cambio de IP manual: {msg}',
+      'tk.failStatus': 'Fallo: {msg}', 'tk.systemOn': 'Internet normal activada. WARP desconectado.', 'tk.systemLog': 'Internet normal activada.',
+      'upd.checkLog': 'Verificación manual de actualización: {msg}.', 'upd.installLog': 'Instalación de actualización solicitada.',
+      'pr.savedLog': 'Proveedor personalizado guardado: {name} ({models} modelos).', 'pr.removedLog': 'Proveedor quitado: {name}.',
+      'sk.folderLog': 'Carpeta de skills abierta: {path}.', 'sk.skillFolderLog': 'Carpeta de la skill abierta: {path}.', 'sk.fileLog': 'SKILL.md abierto: {id}.',
+      'agents.folderLog': 'Carpeta de agentes abierta: {path}.', 'agents.agentFileLog': 'Agente abierto: {id}.',
+      'err.generic': 'Fallo inesperado.'
+    }
+  };
+
+  function hubLang() {
+    return HUB_LANGUAGES.includes(settings?.language) ? settings.language : 'pt';
+  }
+  function t(key, vars) {
+    const pack = HUB_I18N[hubLang()] || HUB_I18N.pt;
+    let text = pack[key] ?? HUB_I18N.pt[key] ?? key;
+    if (vars) for (const name of Object.keys(vars)) text = text.split('{' + name + '}').join(String(vars[name]));
+    return text;
+  }
+  function normalizeSearch(text) {
+    return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  function backgroundLabel(id) {
+    const key = 'bg.' + (BACKGROUNDS.includes(id) ? id : 'tropa');
+    return HUB_I18N[hubLang()]?.[key] ?? HUB_I18N.pt[key] ?? id;
+  }
+
+  // O rotulo de cada aba sai do dicionario (chave nav.<id>); o glifo e so visual.
   const DASH_VIEWS = [
-    ['overview', 'Geral', '◈'],
-    ['providers', 'Provedores', '◆'],
-    ['agents', 'Agentes', '⬡'],
-    ['skills', 'Skills', '✦'],
-    ['tasks', 'Tarefas', '✓'],
-    ['notes', 'Notas', '✎'],
-    ['activity', 'Atividade', '◷'],
-    ['appearance', 'Aparência', '◐'],
-    ['updates', 'Atualizações', '↻']
+    ['overview', '◈'],
+    ['providers', '◆'],
+    ['agents', '⬡'],
+    ['skills', '✦'],
+    ['tasks', '✓'],
+    ['notes', '✎'],
+    ['activity', '◷'],
+    ['appearance', '◐'],
+    ['updates', '↻']
   ];
   const VIDEO_PIPELINE = ['roteirista', 'pesquisador', 'diretor-criativo', 'storyboard', 'prompt-visual', 'gerador-imagens', 'animador', 'locutor', 'trilha-sonora', 'editor-video', 'legendas', 'renderizador', 'publicador'];
   const GENERAL_AGENTS = ['programador', 'designer-ui', 'redator', 'revisor', 'analisador', 'seguranca-re'];
+  // O hub nao monta os 2406 cards de skills de uma vez: mostra um lote e carrega o resto sob demanda.
+  const SKILL_PAGE_SIZE = 120;
   let dashboardEl = null;
   let dashData = null;
   let dashView = 'overview';
@@ -1407,11 +1810,20 @@
   let providerPickedFree = null;
   let skillsData = null;
   let skillFilter = '';
-  const PROVIDER_KEY_PLACEHOLDER = 'Cole a API key do provedor (ou deixe vazio em provedores sem chave)';
+  let skillLimit = SKILL_PAGE_SIZE;
+  let agentFilter = '';
+
+  function providerKeyPlaceholder() {
+    return t('pr.keyPlaceholderKey');
+  }
+
+  function viewLabel(id) {
+    return t('nav.' + id);
+  }
 
   function cleanIpcMessage(error) {
     const text = String(error?.message || error || '');
-    return text.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '').trim() || 'Falha inesperada.';
+    return text.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '').trim() || t('err.generic');
   }
 
   function logActivity(text) {
@@ -1427,15 +1839,39 @@
     return String(name || '?').split(/[-_\s]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
   }
   function updateLabel(state) {
-    if (!state) return 'Verificando…';
-    if (state.phase === 'available') return 'Versão ' + state.latestVersion + ' disponível';
-    if (state.phase === 'downloading') return 'Baixando ' + (state.progress || 0) + '%';
-    if (state.phase === 'verifying') return 'Conferindo integridade…';
-    if (state.phase === 'installing') return 'Instalando…';
-    if (state.phase === 'up-to-date') return 'Você está na versão mais recente';
-    if (state.phase === 'checking') return 'Verificando atualizações…';
-    if (state.phase === 'error') return state.error || 'Falha ao verificar';
-    return state.message || 'Atualizações';
+    if (!state) return t('upd.checking');
+    if (state.phase === 'available') return t('upd.available', { v: state.latestVersion });
+    if (state.phase === 'downloading') return t('upd.downloading', { p: state.progress || 0 });
+    if (state.phase === 'verifying') return t('upd.verifying');
+    if (state.phase === 'installing') return t('upd.installing');
+    if (state.phase === 'up-to-date') return t('upd.latest');
+    if (state.phase === 'checking') return t('upd.checkingUpdates');
+    if (state.phase === 'error') return state.error || t('upd.failed');
+    return state.message || t('upd.title');
+  }
+
+  // Reaplica os textos do esqueleto do hub (barra lateral, topo e botoes fixos) no idioma atual.
+  function localizeDashboardShell(el) {
+    if (!el) return;
+    el.setAttribute('aria-label', t('hub.aria'));
+    const small = el.querySelector('.archive-dash-brand small');
+    if (small) small.textContent = t('hub.subtitle');
+    const nav = el.querySelector('.archive-dash-nav');
+    if (nav) nav.setAttribute('aria-label', t('hub.navAria'));
+    el.querySelectorAll('.archive-dash-nav button').forEach(button => {
+      const label = button.querySelector('span:last-child');
+      if (label) label.textContent = viewLabel(button.dataset.view);
+    });
+    const version = el.querySelector('.archive-dash-version');
+    if (version) version.textContent = 'v' + (dashData?.version || '2.10.0');
+    const back = el.querySelector('.archive-dash-back');
+    if (back) back.textContent = t('hub.back');
+    const eyebrow = el.querySelector('.archive-dash-eyebrow');
+    if (eyebrow) eyebrow.textContent = t('hub.eyebrow');
+    const refresh = el.querySelector('.archive-dash-refresh');
+    if (refresh) refresh.textContent = t('hub.refresh');
+    const close = el.querySelector('.archive-dash-close');
+    if (close) close.setAttribute('aria-label', t('hub.close'));
   }
 
   function ensureDashboard() {
@@ -1445,24 +1881,24 @@
     el.className = 'archive-dash';
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'Configurações do Archive Code');
+    el.setAttribute('aria-label', t('hub.aria'));
     el.innerHTML = `
       <aside class="archive-dash-side">
-        <div class="archive-dash-brand"><span class="archive-dash-logo" aria-hidden="true">A</span><div><strong>ARCHIVE CODE</strong><small>Hub de configurações</small></div></div>
-        <nav class="archive-dash-nav" aria-label="Seções das configurações">
-          ${DASH_VIEWS.map(([id, label, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${label}</span></button>`).join('')}
+        <div class="archive-dash-brand"><span class="archive-dash-logo" aria-hidden="true">A</span><div><strong>ARCHIVE CODE</strong><small>${escHtml(t('hub.subtitle'))}</small></div></div>
+        <nav class="archive-dash-nav" aria-label="${escHtml(t('hub.navAria'))}">
+          ${DASH_VIEWS.map(([id, glyph]) => `<button type="button" data-view="${id}"><span class="archive-dash-glyph" aria-hidden="true">${glyph}</span><span>${escHtml(viewLabel(id))}</span></button>`).join('')}
         </nav>
         <div class="archive-dash-sidefoot">
-          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.9.0')}</span>
-          <button type="button" class="archive-dash-back">Voltar ao chat</button>
+          <span class="archive-dash-version">v${escHtml(dashData?.version || '2.10.0')}</span>
+          <button type="button" class="archive-dash-back">${escHtml(t('hub.back'))}</button>
         </div>
       </aside>
       <main class="archive-dash-main">
         <header class="archive-dash-top">
-          <div><p class="archive-dash-eyebrow">Configurações · Archive Code</p><h2 class="archive-dash-title">Geral</h2><p class="archive-dash-sub"></p></div>
+          <div><p class="archive-dash-eyebrow">${escHtml(t('hub.eyebrow'))}</p><h2 class="archive-dash-title">${escHtml(viewLabel('overview'))}</h2><p class="archive-dash-sub"></p></div>
           <div class="archive-dash-top-actions">
-            <button type="button" class="archive-dash-refresh">Atualizar</button>
-            <button type="button" class="archive-dash-close" aria-label="Fechar configurações">✕</button>
+            <button type="button" class="archive-dash-refresh">${escHtml(t('hub.refresh'))}</button>
+            <button type="button" class="archive-dash-close" aria-label="${escHtml(t('hub.close'))}">✕</button>
           </div>
         </header>
         <div class="archive-dash-content" tabindex="-1"></div>
@@ -1475,6 +1911,7 @@
     });
     document.body.append(el);
     dashboardEl = el;
+    localizeDashboardShell(el);
     requestAnimationFrame(() => el.classList.add('open'));
     return el;
   }
@@ -1515,10 +1952,10 @@
       if (providerState) providerData = providerState;
       if (skillState) skillsData = skillState;
       if (Array.isArray(catalog) && catalog.length) providerCatalog = catalog;
-      if (showToast) toast('Configurações atualizadas.', 3000);
+      if (showToast) toast(t('hub.updated'), 3000);
       renderDashboard();
     } catch (error) {
-      if (showToast) toast('Configurações: ' + (error?.message || String(error)), 9000);
+      if (showToast) toast(cleanIpcMessage(error), 9000);
     } finally { dashLoading = false; }
   }
 
@@ -1526,13 +1963,31 @@
     const list = [...(agents || [])];
     const rank = name => {
       const index = VIDEO_PIPELINE.indexOf(name);
-      if (index >= 0) return { group: 0, order: index, stage: 'Etapa ' + (index + 1) };
+      if (index >= 0) return { group: 0, order: index, stage: t('stage.step', { n: index + 1 }) };
       const general = GENERAL_AGENTS.indexOf(name);
-      if (general >= 0) return { group: 1, order: general, stage: 'Geral' };
-      if (name === 'master') return { group: 2, order: 0, stage: 'Orquestrador' };
-      return { group: 3, order: 99, stage: 'Agente' };
+      if (general >= 0) return { group: 1, order: general, stage: t('stage.general') };
+      if (name === 'master') return { group: 2, order: 0, stage: t('stage.orchestrator') };
+      return { group: 3, order: 99, stage: t('stage.agent') };
     };
     return list.map(agent => ({ ...agent, ...rank(agent.id || agent.name) })).sort((a, b) => a.group - b.group || a.order - b.order || a.name.localeCompare(b.name));
+  }
+
+  // Re-renderiza o hub mantendo o foco e o cursor num campo (busca de skills/agentes).
+  function rerenderKeepingFocus(selector) {
+    renderDashboard();
+    const input = dashboardEl?.querySelector(selector);
+    if (!input) return;
+    input.focus();
+    try { input.setSelectionRange(input.value.length, input.value.length); } catch {}
+  }
+
+  // Re-renderiza preservando a rolagem do conteudo (botao "mostrar mais" no fim da lista).
+  function rerenderKeepingScroll() {
+    const before = dashboardEl?.querySelector('.archive-dash-content');
+    const top = before ? before.scrollTop : 0;
+    renderDashboard();
+    const after = dashboardEl?.querySelector('.archive-dash-content');
+    if (after) after.scrollTop = top;
   }
 
   function overviewTemplate() {
@@ -1540,79 +1995,120 @@
     const agents = orderedAgents(d.agents);
     const notes = d.notes || [];
     const sessions = d.sessions || [];
+    const connectedCount = providerData?.connected?.length || 0;
+    const customCount = providerData?.custom?.length || 0;
+    const skillCount = skillsData?.skills?.length || 0;
+    const catalogCount = providerCatalog?.length || 0;
     const steps = [
-      { label: 'Prompt de continuação definido', done: !!continuation.prompt.trim() },
-      { label: 'Fila de continuação ativa', done: !!continuation.enabled },
-      { label: 'Auto WARP ligado', done: !!autoWarpState },
-      { label: 'Provedor conectado ou personalizado salvo', done: (providerData?.connected?.length || 0) > 0 || (providerData?.custom?.length || 0) > 0 },
-      { label: 'Versão em dia', done: !!updateState && ['up-to-date', 'checking', 'idle'].includes(updateState.phase) }
+      { label: t('ov.step.continue'), done: !!continuation.prompt.trim() },
+      { label: t('ov.step.queue'), done: !!continuation.enabled },
+      { label: t('ov.step.warp'), done: !!autoWarpState },
+      { label: t('ov.step.provider'), done: connectedCount > 0 || customCount > 0 },
+      { label: t('ov.step.version'), done: !!updateState && ['up-to-date', 'checking', 'idle'].includes(updateState.phase) }
     ];
     const pct = Math.round(steps.filter(step => step.done).length / steps.length * 100);
     return `
       <div class="archive-dash-grid">
         <article class="archive-dash-card archive-dash-card-progress" style="--pct:${pct}">
-          <div class="archive-dash-card-head"><h3>Progresso</h3><span class="archive-dash-pct">${pct}%</span></div>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.progress'))}</h3><span class="archive-dash-pct">${pct}%</span></div>
           <div class="archive-dash-bar"><span></span></div>
           <ul class="archive-dash-steps">${steps.map(step => `<li data-done="${step.done}"><span class="archive-dash-tick" aria-hidden="true">${step.done ? '✓' : '·'}</span>${escHtml(step.label)}</li>`).join('')}</ul>
         </article>
         <article class="archive-dash-card archive-dash-card-agents">
-          <div class="archive-dash-card-head"><h3>Agentes por etapa</h3><span class="archive-dash-chip">${agents.length}</span></div>
-          <div class="archive-dash-avatars">${agents.slice(0, 12).map((agent, i) => `<span class="archive-dash-avatar" style="--i:${i}" title="${escHtml(agent.name)} — ${escHtml(agent.description)}">${escHtml(initialsOf(agent.name))}</span>`).join('') || '<span class="archive-dash-empty">Nenhum agente encontrado.</span>'}</div>
-          <button type="button" class="archive-dash-link" data-goto="agents">Ver todos os agentes →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.agents'))}</h3><span class="archive-dash-chip">${agents.length}</span></div>
+          <div class="archive-dash-avatars">${agents.slice(0, 12).map((agent, i) => `<span class="archive-dash-avatar" style="--i:${i}" title="${escHtml(agent.name)} — ${escHtml(agent.description)}">${escHtml(initialsOf(agent.name))}</span>`).join('') || `<span class="archive-dash-empty">${escHtml(t('ov.noAgents'))}</span>`}</div>
+          <button type="button" class="archive-dash-link" data-goto="agents">${escHtml(t('ov.allAgents'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Provedores</h3><span class="archive-dash-chip">${(providerData?.connected?.length || 0) + (providerData?.custom?.length || 0)}</span></div>
-          <p class="archive-dash-text">${providerData?.connected?.length || 0} conectado(s) no serviço · ${providerData?.custom?.length || 0} personalizado(s) salvo(s) · ${providerCatalog?.length || 0} APIs grátis no catálogo.</p>
-          <button type="button" class="archive-dash-link" data-goto="providers">Gerenciar provedores →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.providers'))}</h3><span class="archive-dash-chip">${connectedCount + customCount}</span></div>
+          <p class="archive-dash-text">${escHtml(t('ov.providersText', { connected: connectedCount, custom: customCount, catalog: catalogCount }))}</p>
+          <button type="button" class="archive-dash-link" data-goto="providers">${escHtml(t('ov.manageProviders'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Skills</h3><span class="archive-dash-chip">${skillsData?.skills?.length || 0}</span></div>
-          <p class="archive-dash-text">${skillsData?.skills?.length || 0} skills nativas carregadas de runtime/defaults/skills e da pasta do usuário.</p>
-          <button type="button" class="archive-dash-link" data-goto="skills">Ver skills e abrir a pasta →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.skills'))}</h3><span class="archive-dash-chip">${skillCount}</span></div>
+          <p class="archive-dash-text">${escHtml(t('ov.skillsText', { count: skillCount }))}</p>
+          <button type="button" class="archive-dash-link" data-goto="skills">${escHtml(t('ov.skillsLink'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Fila de continuação</h3><span class="archive-dash-state" data-on="${!!continuation.enabled}">${continuation.enabled ? 'Ativa' : 'Em espera'}</span></div>
-          <p class="archive-dash-text">${continuation.prompt.trim() ? escHtml(continuation.prompt.slice(0, 140)) : 'Nenhum prompt pronto. Defina um para a IA continuar sozinha ao terminar.'}</p>
-          <button type="button" class="archive-dash-link" data-goto="tasks">Configurar fila →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.queue'))}</h3><span class="archive-dash-state" data-on="${!!continuation.enabled}">${escHtml(t(continuation.enabled ? 'ov.active' : 'ov.waiting'))}</span></div>
+          <p class="archive-dash-text">${continuation.prompt.trim() ? escHtml(continuation.prompt.slice(0, 140)) : escHtml(t('ov.queueEmpty'))}</p>
+          <button type="button" class="archive-dash-link" data-goto="tasks">${escHtml(t('ov.queueLink'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Auto WARP</h3><span class="archive-dash-state" data-on="${!!autoWarpState}">${autoWarpState ? 'Ligado' : 'Desligado'}</span></div>
-          <p class="archive-dash-text">Troca o IP do WARP e reenvia a continuação quando a mensagem de limite grátis aparece.</p>
-          <button type="button" class="archive-dash-link" data-goto="tasks">Abrir controles →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.autoWarp'))}</h3><span class="archive-dash-state" data-on="${!!autoWarpState}">${escHtml(t(autoWarpState ? 'ov.on' : 'ov.off'))}</span></div>
+          <p class="archive-dash-text">${escHtml(t('ov.autoWarpText'))}</p>
+          <button type="button" class="archive-dash-link" data-goto="tasks">${escHtml(t('ov.autoWarpLink'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Notas</h3><span class="archive-dash-chip">${notes.length}</span></div>
-          ${notes.length ? `<ul class="archive-dash-mini">${notes.slice(0, 3).map(note => `<li data-done="${note.done}">${escHtml(note.text.slice(0, 90))}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Sem notas ainda.</p>'}
-          <button type="button" class="archive-dash-link" data-goto="notes">Abrir notas →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.notes'))}</h3><span class="archive-dash-chip">${notes.length}</span></div>
+          ${notes.length ? `<ul class="archive-dash-mini">${notes.slice(0, 3).map(note => `<li data-done="${note.done}">${escHtml(note.text.slice(0, 90))}</li>`).join('')}</ul>` : `<p class="archive-dash-text">${escHtml(t('ov.noNotes'))}</p>`}
+          <button type="button" class="archive-dash-link" data-goto="notes">${escHtml(t('ov.notesLink'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Atividade</h3><span class="archive-dash-chip">${sessions.length}</span></div>
-          ${sessions.length ? `<ul class="archive-dash-mini">${sessions.slice(0, 4).map(s => `<li>${escHtml(s.title)}</li>`).join('')}</ul>` : '<p class="archive-dash-text">Sem conversas recentes.</p>'}
-          <button type="button" class="archive-dash-link" data-goto="activity">Ver atividade →</button>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.activity'))}</h3><span class="archive-dash-chip">${sessions.length}</span></div>
+          ${sessions.length ? `<ul class="archive-dash-mini">${sessions.slice(0, 4).map(s => `<li>${escHtml(s.title)}</li>`).join('')}</ul>` : `<p class="archive-dash-text">${escHtml(t('ov.noSessions'))}</p>`}
+          <button type="button" class="archive-dash-link" data-goto="activity">${escHtml(t('ov.activityLink'))}</button>
         </article>
         <article class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Atualização</h3><span class="archive-dash-state" data-on="${!!(updateState && updateState.hasUpdate)}">${updateState && updateState.hasUpdate ? 'Nova versão' : 'Automática'}</span></div>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('ov.update'))}</h3><span class="archive-dash-state" data-on="${!!(updateState && updateState.hasUpdate)}">${escHtml(t(updateState && updateState.hasUpdate ? 'ov.newVersion' : 'ov.auto'))}</span></div>
           <p class="archive-dash-text">${escHtml(updateLabel(updateState))}</p>
-          <button type="button" class="archive-dash-link" data-goto="updates">Abrir atualizações →</button>
+          <button type="button" class="archive-dash-link" data-goto="updates">${escHtml(t('ov.updateLink'))}</button>
+        </article>
+        <article class="archive-dash-card">
+          <div class="archive-dash-card-head"><h3>${escHtml(t('sys.title'))}</h3><span class="archive-dash-chip">${escHtml([d.system?.platform, d.system?.arch].filter(Boolean).join(' ') || '—')}</span></div>
+          <p class="archive-dash-text">${escHtml(t('sys.version'))}: <strong>${escHtml(d.version || '2.10.0')}</strong></p>
+          <p class="archive-dash-path">${escHtml(d.system?.profile || '')}</p>
+          <div class="archive-dash-form-actions">
+            <button type="button" data-action="open-config-folder">${escHtml(t('sys.openConfig'))}</button>
+            <button type="button" data-action="open-agents-folder" data-target="config">${escHtml(t('sys.openAgents'))}</button>
+          </div>
         </article>
       </div>`;
   }
 
   function agentsTemplate() {
     const agents = orderedAgents(dashData?.agents || []);
-    if (!agents.length) return '<p class="archive-dash-empty">Nenhum agente em runtime/defaults/agents.</p>';
-    return `<div class="archive-dash-agents">${agents.map((agent, i) => `
-      <article class="archive-dash-agent" style="--i:${i}">
+    const folders = dashData?.agentFolders || {};
+    const folderPaths = [folders.config, folders.install].filter(Boolean);
+    const terms = normalizeSearch(agentFilter).split(/\s+/).filter(Boolean);
+    const matched = terms.length
+      ? agents.filter(agent => {
+          const hay = normalizeSearch([agent.id, agent.name, agent.description, agent.stage].join(' '));
+          return terms.every(term => hay.includes(term));
+        })
+      : agents;
+    const cards = matched.map((agent, i) => `
+      <article class="archive-dash-agent" style="--i:${Math.min(i, 12)}">
         <span class="archive-dash-avatar archive-dash-avatar-lg" aria-hidden="true">${escHtml(initialsOf(agent.name))}</span>
         <div>
-          <div class="archive-dash-agent-head"><strong>${escHtml(agent.name)}</strong><span class="archive-dash-chip">${escHtml(agent.stage)}</span></div>
-          <p>${escHtml(agent.description || 'Agente do Archive Code.')}</p>
+          <div class="archive-dash-agent-head"><strong>${escHtml(agent.name)}</strong><span class="archive-dash-agent-chips"><span class="archive-dash-chip">${escHtml(agent.stage)}</span><span class="archive-dash-chip" data-source="${escHtml(agent.source || 'install')}">${escHtml(t('agents.chip.' + (agent.source === 'config' ? 'config' : 'install')))}</span></span></div>
+          <p>${escHtml(agent.description || t('agents.fallback'))}</p>
+          <div class="archive-free-actions">
+            <button type="button" data-action="open-agent" data-id="${escHtml(agent.id)}">${escHtml(t('agents.openAgent'))}</button>
+          </div>
         </div>
-      </article>`).join('')}</div>`;
+      </article>`).join('');
+    return `
+      <section class="archive-dash-card archive-dash-skills-head">
+        <div class="archive-dash-card-head"><h3>${escHtml(t('ov.agents'))}</h3><span class="archive-dash-chip">${agents.length}</span></div>
+        <p class="archive-dash-text">${escHtml(t('agents.note', { count: agents.length }))}</p>
+        <div class="archive-dash-form-actions">
+          <button type="button" data-action="open-agents-folder" data-target="config" title="${escHtml(folders.config || '')}">${escHtml(t('agents.openUser'))}</button>
+          <button type="button" data-action="open-agents-folder" data-target="install" title="${escHtml(folders.install || '')}">${escHtml(t('agents.openInstall'))}</button>
+        </div>
+        ${folderPaths.length ? `<p class="archive-dash-path">${folderPaths.map(item => escHtml(item)).join('  ·  ')}</p>` : ''}
+        <label>${escHtml(t('nav.agents'))}
+          <input type="text" class="archive-dash-agent-search" placeholder="${escHtml(t('agents.searchPlaceholder'))}" autocomplete="off" spellcheck="false" value="${escHtml(agentFilter)}">
+        </label>
+        <p class="archive-dash-note archive-dash-agent-count" aria-live="polite">${escHtml(t('agents.count', { shown: matched.length, total: agents.length }))}</p>
+      </section>
+      ${matched.length ? `<div class="archive-dash-agents">${cards}</div>` : `<p class="archive-dash-empty">${escHtml(agents.length ? t('agents.noMatch') : t('agents.empty'))}</p>`}`;
   }
 
+  // Chaves canonicas (usadas tambem no data-kind do CSS); o texto exibido passa por t('badge.<chave>').
   function providerBadges(provider) {
     if (provider.key === 'none') return ['sem chave', 'grátis'];
+    if (provider.publicKey) return ['grátis', 'chave pública'];
     if (provider.kind === 'trial') return ['créditos iniciais'];
     if (provider.freeOnly) return ['grátis', 'só :free'];
     if (provider.kind === 'free') return ['grátis'];
@@ -1623,129 +2119,150 @@
     const custom = Array.isArray(providerData?.custom) ? providerData.custom : [];
     const connected = Array.isArray(providerData?.connected) ? providerData.connected : [];
     const catalog = Array.isArray(providerCatalog) ? providerCatalog : [];
-    const listError = providerData?.error ? `<p class="archive-dash-empty">Não foi possível listar os provedores: ${escHtml(providerData.error)}</p>` : '';
+    const listError = providerData?.error ? `<p class="archive-dash-empty">${escHtml(t('pr.listError', { msg: providerData.error }))}</p>` : '';
     const customCards = custom.map(item => {
       const models = Array.isArray(item.models) ? item.models : [];
       const preview = models.slice(0, 48).map(model => `<code>${escHtml(model)}</code>`).join('');
-      const more = models.length > 48 ? `<code>+${models.length - 48} modelos</code>` : '';
+      const more = models.length > 48 ? `<code>+${models.length - 48}</code>` : '';
       return `
         <article class="archive-dash-provider-item" data-id="${escHtml(item.id)}">
           <div class="archive-dash-provider-head">
             <div><strong>${escHtml(item.name)}</strong><code>${escHtml(item.id)}</code></div>
-            <span class="archive-dash-chip">${escHtml(item.modelCount)} modelo${item.modelCount === 1 ? '' : 's'}</span>
+            <span class="archive-dash-chip">${escHtml(t(item.modelCount === 1 ? 'pr.modelOne' : 'pr.modelMany', { n: item.modelCount }))}</span>
           </div>
-          <code class="archive-free-url">${escHtml(item.baseURL || 'sem Base URL')}</code>
+          <code class="archive-free-url">${escHtml(item.baseURL || '—')}</code>
           <div class="archive-dash-provider-meta">
-            <span class="archive-free-badge" data-kind="${item.hasKey ? 'chave salva' : 'sem chave'}">${item.hasKey ? 'chave salva' : 'sem chave'}</span>
-            ${models.length ? `<details class="archive-dash-provider-details"><summary>Ver modelos (${models.length})</summary><div class="archive-dash-models">${preview}${more}</div></details>` : ''}
+            <span class="archive-free-badge" data-kind="${item.hasKey ? 'chave salva' : 'sem chave'}">${escHtml(t(item.hasKey ? 'pr.keySaved' : 'pr.noKey'))}</span>
+            ${models.length ? `<details class="archive-dash-provider-details"><summary>${escHtml(t('pr.modelsToggle', { n: models.length }))}</summary><div class="archive-dash-models">${preview}${more}</div></details>` : ''}
           </div>
           <div class="archive-free-actions">
-            <button type="button" data-action="remove-provider" data-id="${escHtml(item.id)}" data-name="${escHtml(item.name)}">Remover</button>
+            <button type="button" data-action="remove-provider" data-id="${escHtml(item.id)}" data-name="${escHtml(item.name)}">${escHtml(t('pr.remove'))}</button>
           </div>
         </article>`;
     }).join('');
     const connectedList = connected.length
-      ? `<ul class="archive-dash-list">${connected.map(item => `<li><span><strong>${escHtml(item.name)}</strong> <code>${escHtml(item.id)}</code></span><small>${escHtml(item.activation || 'conectado')}</small></li>`).join('')}</ul>`
-      : '<p class="archive-dash-empty">O serviço local não informou provedores conectados. Abra o app e conecte um provedor abaixo.</p>';
+      ? `<ul class="archive-dash-list">${connected.map(item => `<li><span><strong>${escHtml(item.name)}</strong> <code>${escHtml(item.id)}</code></span><small>${escHtml(item.activation || '')}</small></li>`).join('')}</ul>`
+      : `<p class="archive-dash-empty">${escHtml(t('pr.connectedEmpty'))}</p>`;
     const catalogHtml = catalog.length
       ? `<div class="archive-free-list">${catalog.map((provider, index) => `
           <article class="archive-free-item" data-id="${escHtml(provider.id)}" style="--i:${index}">
             <div class="archive-free-item-head">
               <strong>${escHtml(provider.name)}</strong>
-              <span class="archive-free-badges">${providerBadges(provider).map(badge => `<span class="archive-free-badge" data-kind="${escHtml(badge)}">${escHtml(badge)}</span>`).join('')}</span>
+              <span class="archive-free-badges">${providerBadges(provider).map(badge => `<span class="archive-free-badge" data-kind="${escHtml(badge)}">${escHtml(t('badge.' + badge))}</span>`).join('')}</span>
             </div>
             <p class="archive-free-note">${escHtml(provider.note || '')}</p>
             <code class="archive-free-url">${escHtml(provider.baseURL || '')}</code>
             <div class="archive-free-actions">
-              <button type="button" class="archive-primary" data-action="use-free" data-index="${index}">Usar este</button>
-              ${provider.signup ? `<a class="archive-free-signup" href="${escHtml(provider.signup)}" target="_blank" rel="noreferrer">Criar chave ↗</a>` : ''}
+              <button type="button" class="archive-primary" data-action="use-free" data-index="${index}">${escHtml(t('pr.use'))}</button>
+              ${provider.signup ? `<a class="archive-free-signup" href="${escHtml(provider.signup)}" target="_blank" rel="noreferrer">${escHtml(t('pr.signup'))}</a>` : ''}
             </div>
           </article>`).join('')}</div>`
-      : '<p class="archive-dash-empty">Catálogo de APIs grátis indisponível neste momento. Clique em Atualizar no topo do hub.</p>';
+      : `<p class="archive-dash-empty">${escHtml(t('pr.catalogEmpty'))}</p>`;
     return `
       <div class="archive-dash-providers">
         <section class="archive-dash-card archive-dash-provider-form">
-          <div class="archive-dash-card-head"><h3>Adicionar provedor personalizado</h3><span class="archive-dash-chip">OpenAI compatível</span></div>
-          <p class="archive-dash-text">Qualquer endpoint compatível com OpenAI. A API key fica em <code>archive-secrets</code> na pasta de configuração, fora do JSON; o serviço local recarrega ao salvar.</p>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('pr.titleForm'))}</h3><span class="archive-dash-chip">${escHtml(t('pr.chipCompat'))}</span></div>
+          <p class="archive-dash-text">${escHtml(t('pr.formText'))}</p>
           <div class="archive-dash-provider-grid">
-            <label>Nome<input type="text" class="archive-dash-provider-name" maxlength="100" placeholder="Meu provedor" autocomplete="off"></label>
-            <label>Base URL<input type="url" class="archive-dash-provider-url" placeholder="https://api.exemplo.com/v1" autocomplete="off" spellcheck="false"></label>
+            <label>${escHtml(t('pr.name'))}<input type="text" class="archive-dash-provider-name" maxlength="100" placeholder="${escHtml(t('pr.namePlaceholder'))}" autocomplete="off"></label>
+            <label>${escHtml(t('pr.baseUrl'))}<input type="url" class="archive-dash-provider-url" placeholder="https://api.exemplo.com/v1" autocomplete="off" spellcheck="false"></label>
           </div>
-          <label>API key<input type="password" class="archive-dash-provider-key" autocomplete="new-password" placeholder="${PROVIDER_KEY_PLACEHOLDER}"></label>
+          <label>${escHtml(t('pr.apiKey'))}<input type="password" class="archive-dash-provider-key" autocomplete="new-password" placeholder="${escHtml(providerKeyPlaceholder())}"></label>
           <p class="archive-dash-provider-hint" hidden></p>
           <div class="archive-dash-form-actions">
-            <button type="button" data-action="detect-models">Detectar modelos</button>
-            <span class="archive-dash-note">Consulta o endpoint <code>/models</code> com a Base URL e a chave informadas.</span>
+            <button type="button" data-action="detect-models">${escHtml(t('pr.detect'))}</button>
+            <span class="archive-dash-note">${escHtml(t('pr.hintModels'))}</span>
           </div>
-          <label>Modelos (um ID por linha)<textarea class="archive-dash-provider-models" rows="4" spellcheck="false" placeholder="Detecte os modelos ou informe um ID por linha"></textarea></label>
+          <label>${escHtml(t('pr.models'))}<textarea class="archive-dash-provider-models" rows="4" spellcheck="false" placeholder="${escHtml(t('pr.modelsPlaceholder'))}"></textarea></label>
           <p class="archive-dash-provider-feedback" role="status" aria-live="polite" data-kind="${escHtml(providerNotice.kind)}">${escHtml(providerNotice.text)}</p>
           <div class="archive-dash-form-actions">
-            <button type="button" class="archive-primary" data-action="save-provider">Salvar provedor</button>
-            <button type="button" data-action="clear-provider-form">Limpar formulário</button>
+            <button type="button" class="archive-primary" data-action="save-provider">${escHtml(t('pr.save'))}</button>
+            <button type="button" data-action="clear-provider-form">${escHtml(t('pr.clear'))}</button>
           </div>
         </section>
         <section class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Conectados no serviço</h3><span class="archive-dash-chip">${connected.length}</span></div>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('pr.connected'))}</h3><span class="archive-dash-chip">${connected.length}</span></div>
           ${connectedList}
-          <p class="archive-dash-note" style="margin-top:10px">Provedores e modelos disponíveis no seletor do compositor. Salvar ou remover um provedor recarrega o serviço local automaticamente.</p>
+          <p class="archive-dash-note" style="margin-top:10px">${escHtml(t('pr.connectedNote'))}</p>
         </section>
         <section class="archive-dash-card">
-          <div class="archive-dash-card-head"><h3>Provedores personalizados salvos</h3><span class="archive-dash-chip">${custom.length}</span></div>
+          <div class="archive-dash-card-head"><h3>${escHtml(t('pr.custom'))}</h3><span class="archive-dash-chip">${custom.length}</span></div>
           ${listError}
-          ${custom.length ? `<div class="archive-dash-provider-list">${customCards}</div>` : '<p class="archive-dash-empty">Nenhum provedor personalizado salvo ainda. Preencha o formulário acima ou clique em "Usar este" em uma API grátis do catálogo.</p>'}
+          ${custom.length ? `<div class="archive-dash-provider-list">${customCards}</div>` : `<p class="archive-dash-empty">${escHtml(t('pr.customEmpty'))}</p>`}
         </section>
       </div>
       <section class="archive-dash-card archive-dash-provider-catalog">
-        <div class="archive-dash-card-head"><h3>APIs grátis na nuvem</h3><span class="archive-dash-chip">${catalog.length || '…'}</span></div>
-        <p class="archive-dash-text">Camada grátis recorrente, créditos iniciais ou endpoint sem chave. Clique em "Usar este" para preencher o formulário acima, crie a chave no link do provedor e detecte os modelos ao vivo em <code>/models</code>.</p>
+        <div class="archive-dash-card-head"><h3>${escHtml(t('pr.catalog'))}</h3><span class="archive-dash-chip">${catalog.length || '…'}</span></div>
+        <p class="archive-dash-text">${escHtml(t('pr.catalogText'))}</p>
         ${catalogHtml}
       </section>`;
   }
 
+  function filteredSkills() {
+    const all = Array.isArray(skillsData?.skills) ? skillsData.skills : [];
+    const terms = normalizeSearch(skillFilter).split(/\s+/).filter(Boolean);
+    if (!terms.length) return all;
+    return all.filter(skill => {
+      const hay = normalizeSearch((skill.id || '') + ' ' + (skill.name || '') + ' ' + (skill.description || ''));
+      return terms.every(term => hay.includes(term));
+    });
+  }
+
   function skillsTemplate() {
     if (skillsData?.error) {
-      return `<section class="archive-dash-card"><div class="archive-dash-card-head"><h3>Skills</h3></div><p class="archive-dash-empty">Não foi possível ler as skills: ${escHtml(skillsData.error)}</p></section>`;
+      return `<section class="archive-dash-card"><div class="archive-dash-card-head"><h3>${escHtml(t('sk.title'))}</h3></div><p class="archive-dash-empty">${escHtml(t('sk.error', { msg: skillsData.error }))}</p></section>`;
     }
     const folders = Array.isArray(skillsData?.folders) ? skillsData.folders : [];
-    const skills = Array.isArray(skillsData?.skills) ? skillsData.skills : [];
+    const total = Array.isArray(skillsData?.skills) ? skillsData.skills.length : 0;
+    const matched = filteredSkills();
+    const limit = Math.max(SKILL_PAGE_SIZE, Math.floor(Number(skillLimit) || SKILL_PAGE_SIZE));
+    const shown = matched.slice(0, limit);
+    const remaining = matched.length - shown.length;
+    const trimmedFilter = skillFilter.trim();
     const folderButton = (id, label) => {
       const folder = folders.find(item => item.id === id);
       if (!folder) return '';
       return `<button type="button" data-action="open-skills-folder" data-target="${escHtml(id)}" title="${escHtml(folder.path)}">${escHtml(label)}</button>`;
     };
-    const cards = skills.map((skill, index) => {
+    // So o primeiro lote vira DOM; o restante entra pelo botao "mostrar mais".
+    const cards = shown.map((skill, index) => {
       const description = String(skill.description || '');
       const short = description.length > 240 ? description.slice(0, 237) + '…' : description;
-      const haystack = ((skill.id || '') + ' ' + (skill.name || '') + ' ' + description).toLowerCase();
       return `
-        <article class="archive-dash-skill" role="listitem" data-id="${escHtml(skill.id)}" data-source="${escHtml(skill.source || '')}" data-search="${escHtml(haystack)}" style="--i:${Math.min(index, 12)}">
+        <article class="archive-dash-skill" role="listitem" data-id="${escHtml(skill.id)}" data-source="${escHtml(skill.source || '')}" style="--i:${Math.min(index, 12)}">
           <div class="archive-dash-skill-head">
             <strong>${escHtml(skill.name || skill.id)}</strong>
-            <span class="archive-dash-chip">${skill.source === 'config' ? 'usuário' : 'instalação'}</span>
+            <span class="archive-dash-chip">${escHtml(t(skill.source === 'config' ? 'sk.user' : 'sk.install'))}</span>
           </div>
           <code class="archive-dash-skill-id">${escHtml(skill.id)} · ${Math.max(1, Math.round((Number(skill.bytes) || 0) / 1024))} KB</code>
-          <p title="${escHtml(description)}">${escHtml(short || 'Sem descrição no frontmatter.')}</p>
+          <p title="${escHtml(description)}">${escHtml(short || t('sk.noDescription'))}</p>
           <div class="archive-free-actions">
-            <button type="button" data-action="open-skill" data-id="${escHtml(skill.id)}">Abrir SKILL.md</button>
-            <button type="button" data-action="open-skill-folder" data-id="${escHtml(skill.id)}">Abrir pasta</button>
+            <button type="button" data-action="open-skill" data-id="${escHtml(skill.id)}">${escHtml(t('sk.openFile'))}</button>
+            <button type="button" data-action="open-skill-folder" data-id="${escHtml(skill.id)}">${escHtml(t('sk.openFolder'))}</button>
           </div>
         </article>`;
     }).join('');
+    const countText = trimmedFilter
+      ? t('sk.filterNote', { shown: matched.length, total, filter: trimmedFilter })
+      : t('sk.count', { shown: matched.length, total });
+    const listHtml = matched.length
+      ? `<div class="archive-dash-skills" role="list">${cards}</div>${remaining > 0 ? `<div class="archive-dash-skills-more"><button type="button" data-action="skills-more">${escHtml(t('sk.more', { n: remaining }))}</button></div>` : ''}`
+      : `<p class="archive-dash-empty">${escHtml(t(total ? 'sk.noMatch' : 'sk.empty'))}</p>`;
     return `
       <section class="archive-dash-card archive-dash-skills-head">
-        <div class="archive-dash-card-head"><h3>Skills nativas</h3><span class="archive-dash-chip">${skills.length}</span></div>
-        <p class="archive-dash-text">${skills.length} skills carregadas de <code>runtime/defaults/skills</code> e de <code>~/.config/archive/skills</code>. Abra a pasta direto no Explorer ou abra o SKILL.md no editor padrão para inspecionar e editar.</p>
+        <div class="archive-dash-card-head"><h3>${escHtml(t('sk.title'))}</h3><span class="archive-dash-chip">${total}</span></div>
+        <p class="archive-dash-text">${escHtml(t('sk.note', { count: total }))}</p>
         <div class="archive-dash-form-actions">
-          ${folderButton('config', 'Abrir pasta das skills (usuário)')}
-          ${folderButton('install', 'Abrir pasta da instalação')}
+          ${folderButton('config', t('sk.openConfig'))}
+          ${folderButton('install', t('sk.openInstall'))}
         </div>
         ${folders.length ? `<p class="archive-dash-path">${folders.map(folder => escHtml(folder.path)).join('  ·  ')}</p>` : ''}
-        <label>Buscar skill
-          <input type="text" class="archive-dash-skill-search" placeholder="Filtre por nome, id ou descrição…" autocomplete="off" spellcheck="false" value="${escHtml(skillFilter)}">
+        <label>${escHtml(t('sk.search'))}
+          <input type="text" class="archive-dash-skill-search" placeholder="${escHtml(t('sk.searchPlaceholder'))}" autocomplete="off" spellcheck="false" value="${escHtml(skillFilter)}">
         </label>
-        <p class="archive-dash-note archive-dash-skill-count" aria-live="polite">${skills.length} de ${skills.length} skills</p>
+        <p class="archive-dash-note archive-dash-skill-count" aria-live="polite">${escHtml(countText)}</p>
       </section>
-      ${skills.length ? `<div class="archive-dash-skills" role="list">${cards}</div>` : '<p class="archive-dash-empty">Nenhuma skill encontrada nas pastas de skills.</p>'}`;
+      ${listHtml}`;
   }
 
   function tasksTemplate() {
@@ -1753,49 +2270,49 @@
     return `
       <div class="archive-dash-columns">
         <section class="archive-dash-card archive-dash-form">
-          <h3>Fila de continuação</h3>
-          <p class="archive-dash-text">Prompt enviado automaticamente quando a IA termina a tarefa atual. Só dispara com o compositor vazio e sem geração em andamento; com Auto WARP ligado e limite grátis na tela, o Auto WARP tem prioridade.</p>
-          <label>Prompt de continuação
-            <textarea class="archive-dash-continue-prompt" rows="4" placeholder="ex.: Continue de onde parou, conclua a etapa atual e entregue o artefato completo.">${escHtml(continuation.prompt || '')}</textarea>
+          <h3>${escHtml(t('tk.queue'))}</h3>
+          <p class="archive-dash-text">${escHtml(t('tk.queueText'))}</p>
+          <label>${escHtml(t('tk.prompt'))}
+            <textarea class="archive-dash-continue-prompt" rows="4" placeholder="${escHtml(t('tk.promptPlaceholder'))}">${escHtml(continuation.prompt || '')}</textarea>
           </label>
-          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-enabled" ${continuation.enabled ? 'checked' : ''}> Ativar fila de continuação</label>
-          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-repeat" ${continuation.repeat ? 'checked' : ''}> Repetir sempre que a IA terminar (até desligar)</label>
-          <label>Atraso após o término (ms)
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-enabled" ${continuation.enabled ? 'checked' : ''}> ${escHtml(t('tk.enable'))}</label>
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-continue-repeat" ${continuation.repeat ? 'checked' : ''}> ${escHtml(t('tk.repeat'))}</label>
+          <label>${escHtml(t('tk.delay'))}
             <input type="number" class="archive-dash-continue-delay" min="800" max="60000" step="100" value="${Number(continuation.delayMs) || 1500}">
           </label>
-          <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-continue">Salvar fila</button><span class="archive-dash-note">Estado: ${continuation.enabled ? 'ativa' : 'em espera'}</span></div>
+          <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-continue">${escHtml(t('tk.saveQueue'))}</button><span class="archive-dash-note">${escHtml(t('tk.queueState', { state: t(continuation.enabled ? 'tk.active' : 'tk.waiting') }))}</span></div>
         </section>
         <section class="archive-dash-card">
-          <h3>Auto WARP</h3>
-          <p class="archive-dash-text">Quando a mensagem de limite grátis aparece no chat, fecha o aviso, troca o IP do Cloudflare WARP e envia a continuação, insistindo até conseguir um IP novo.</p>
+          <h3>${escHtml(t('tk.autoWarp'))}</h3>
+          <p class="archive-dash-text">${escHtml(t('tk.autoWarpText'))}</p>
           <div class="archive-dash-form-actions">
-            <button type="button" data-action="toggle-autowarp" aria-pressed="${autoWarpState}">${autoWarpState ? 'Desligar Auto WARP' : 'Ligar Auto WARP'}</button>
-            <span class="archive-dash-note">Agora: ${autoWarpState ? 'ligado' : 'desligado'}</span>
+            <button type="button" data-action="toggle-autowarp" aria-pressed="${autoWarpState}">${escHtml(t(autoWarpState ? 'tk.autoWarpOff' : 'tk.autoWarpOn'))}</button>
+            <span class="archive-dash-note">${escHtml(t('tk.now', { state: t(autoWarpState ? 'ov.on' : 'ov.off') }))}</span>
           </div>
-          <h3 style="margin-top:18px">Troca de IP</h3>
-          <div class="archive-dash-choices" role="radiogroup" aria-label="Método de troca de IP">
-            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="warp" ${ipMethod === 'warp' ? 'checked' : ''}><span><strong>Cloudflare WARP</strong><small>Reconecta e troca o IP; se o IP não mudar, alterna a chave do túnel e endpoints alternativos até conseguir.</small></span></label>
-            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="custom" ${ipMethod === 'custom' ? 'checked' : ''}><span><strong>Comando próprio</strong><small>Roda o comando que você configurar para trocar o IP e confirma o IP novo pela sonda Cloudflare.</small></span></label>
+          <h3 style="margin-top:18px">${escHtml(t('tk.ip'))}</h3>
+          <div class="archive-dash-choices" role="radiogroup" aria-label="${escHtml(t('tk.ipAria'))}">
+            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="warp" ${ipMethod === 'warp' ? 'checked' : ''}><span><strong>${escHtml(t('tk.warpTitle'))}</strong><small>${escHtml(t('tk.warpDesc'))}</small></span></label>
+            <label class="archive-dash-choice"><input type="radio" name="archive-dash-ip-method" value="custom" ${ipMethod === 'custom' ? 'checked' : ''}><span><strong>${escHtml(t('tk.customTitle'))}</strong><small>${escHtml(t('tk.customDesc'))}</small></span></label>
           </div>
           <div class="archive-dash-ip-custom" ${ipMethod === 'custom' ? '' : 'hidden'}>
-            <label>Comando para trocar o IP
-              <textarea class="archive-dash-ip-command" rows="2" placeholder="ex.: &quot;C:\\Tools\\meu-rotador.exe&quot; --next" spellcheck="false">${escHtml(settings?.ipCommand || '')}</textarea>
+            <label>${escHtml(t('tk.ipCommand'))}
+              <textarea class="archive-dash-ip-command" rows="2" placeholder="${escHtml(t('tk.ipCommandPlaceholder'))}" spellcheck="false">${escHtml(settings?.ipCommand || '')}</textarea>
             </label>
-            <label>Comando para restaurar a internet normal (opcional)
-              <textarea class="archive-dash-ip-restore" rows="2" placeholder="executado depois da troca e ao clicar em Internet normal" spellcheck="false">${escHtml(settings?.ipRestore || '')}</textarea>
+            <label>${escHtml(t('tk.ipRestore'))}
+              <textarea class="archive-dash-ip-restore" rows="2" placeholder="${escHtml(t('tk.ipRestorePlaceholder'))}" spellcheck="false">${escHtml(settings?.ipRestore || '')}</textarea>
             </label>
           </div>
           <div class="archive-dash-form-actions">
-            <button type="button" data-action="save-ip">Salvar troca de IP</button>
-            <button type="button" data-action="rotate-ip">Trocar IP agora</button>
-            <button type="button" data-action="system-ip">Usar internet normal</button>
+            <button type="button" data-action="save-ip">${escHtml(t('tk.saveIp'))}</button>
+            <button type="button" data-action="rotate-ip">${escHtml(t('tk.rotateNow'))}</button>
+            <button type="button" data-action="system-ip">${escHtml(t('tk.useSystem'))}</button>
             <span class="archive-dash-status" aria-live="polite"></span>
           </div>
         </section>
         <section class="archive-dash-card">
-          <h3>Ditado por voz</h3>
-          <p class="archive-dash-text archive-dash-speech">Verificando o motor do ditado…</p>
-          <p class="archive-dash-note">Um único modelo para parciais e final: <code>ggml-large-v3-turbo-q5_0.bin</code>. Não há escolha de modelo: o ditado usa sempre o turbo.</p>
+          <h3>${escHtml(t('tk.speech'))}</h3>
+          <p class="archive-dash-text archive-dash-speech">${escHtml(t('tk.speechChecking'))}</p>
+          <p class="archive-dash-note">${escHtml(t('tk.speechNote'))}</p>
         </section>
       </div>`;
   }
@@ -1804,17 +2321,17 @@
     const notes = dashData?.notes || [];
     return `
       <section class="archive-dash-card">
-        <h3>Notas</h3>
+        <h3>${escHtml(t('nt.title'))}</h3>
         <div class="archive-dash-note-add">
-          <input type="text" class="archive-dash-note-input" maxlength="2000" placeholder="Escreva uma nota e pressione Enter…" autocomplete="off">
-          <button type="button" class="archive-primary" data-action="add-note">Adicionar</button>
+          <input type="text" class="archive-dash-note-input" maxlength="2000" placeholder="${escHtml(t('nt.placeholder'))}" autocomplete="off">
+          <button type="button" class="archive-primary" data-action="add-note">${escHtml(t('nt.add'))}</button>
         </div>
         ${notes.length ? `<ul class="archive-dash-notes">${notes.map(note => `
           <li data-done="${note.done}">
-            <button type="button" class="archive-dash-note-toggle" data-action="toggle-note" data-id="${escHtml(note.id)}" aria-label="${note.done ? 'Marcar como pendente' : 'Concluir nota'}">${note.done ? '✓' : '○'}</button>
+            <button type="button" class="archive-dash-note-toggle" data-action="toggle-note" data-id="${escHtml(note.id)}" aria-label="${escHtml(t(note.done ? 'nt.reopen' : 'nt.complete'))}">${note.done ? '✓' : '○'}</button>
             <span>${escHtml(note.text)}</span>
-            <button type="button" class="archive-dash-note-remove" data-action="remove-note" data-id="${escHtml(note.id)}" aria-label="Excluir nota">✕</button>
-          </li>`).join('')}</ul>` : '<p class="archive-dash-empty">Sem notas ainda. Use o campo acima para anotar ideias, tarefas e lembretes.</p>'}
+            <button type="button" class="archive-dash-note-remove" data-action="remove-note" data-id="${escHtml(note.id)}" aria-label="${escHtml(t('nt.delete'))}">✕</button>
+          </li>`).join('')}</ul>` : `<p class="archive-dash-empty">${escHtml(t('nt.empty'))}</p>`}
       </section>`;
   }
 
@@ -1823,12 +2340,12 @@
     return `
       <div class="archive-dash-columns">
         <section class="archive-dash-card">
-          <h3>Conversas recentes</h3>
-          ${sessions.length ? `<ul class="archive-dash-list">${sessions.map(s => `<li><span>${escHtml(s.title)}</span><small>${s.updated ? formatDate(s.updated) : ''}</small></li>`).join('')}</ul>` : '<p class="archive-dash-empty">Sem conversas recentes.</p>'}
+          <h3>${escHtml(t('ac.title'))}</h3>
+          ${sessions.length ? `<ul class="archive-dash-list">${sessions.map(s => `<li><span>${escHtml(s.title)}</span><small>${s.updated ? formatDate(s.updated) : ''}</small></li>`).join('')}</ul>` : `<p class="archive-dash-empty">${escHtml(t('ac.empty'))}</p>`}
         </section>
         <section class="archive-dash-card">
-          <h3>Eventos do app</h3>
-          ${activityFeed.length ? `<ul class="archive-dash-list">${activityFeed.map(item => `<li><span>${escHtml(item.text)}</span><small>${formatDate(item.at)}</small></li>`).join('')}</ul>` : '<p class="archive-dash-empty">Os eventos desta sessão (fila, atualização, autocorreção) aparecem aqui.</p>'}
+          <h3>${escHtml(t('ac.events'))}</h3>
+          ${activityFeed.length ? `<ul class="archive-dash-list">${activityFeed.map(item => `<li><span>${escHtml(item.text)}</span><small>${formatDate(item.at)}</small></li>`).join('')}</ul>` : `<p class="archive-dash-empty">${escHtml(t('ac.eventsEmpty'))}</p>`}
         </section>
       </div>`;
   }
@@ -1837,23 +2354,32 @@
     const bg = BACKGROUNDS.includes(settings?.background) ? settings.background : 'tropa';
     return `
       <section class="archive-dash-card">
-        <h3>Plano de fundo</h3>
+        <h3>${escHtml(t('ap.bg'))}</h3>
         <div class="archive-dash-swatches">
-          ${BACKGROUNDS.map(id => `<button type="button" class="archive-dash-swatch" data-bg="${id}" data-active="${id === bg}" title="${BACKGROUND_LABELS[id]}"><span class="archive-dash-swatch-preview" data-bg="${id}"></span><span>${BACKGROUND_LABELS[id]}</span></button>`).join('')}
+          ${BACKGROUNDS.map(id => `<button type="button" class="archive-dash-swatch" data-bg="${id}" data-active="${id === bg}" title="${escHtml(backgroundLabel(id))}"><span class="archive-dash-swatch-preview" data-bg="${id}"></span><span>${escHtml(backgroundLabel(id))}</span></button>`).join('')}
         </div>
-        <label class="archive-dash-bg-custom" ${bg === 'custom' ? '' : 'hidden'}>URL da imagem (custom)
+        <label class="archive-dash-bg-custom" ${bg === 'custom' ? '' : 'hidden'}>${escHtml(t('ap.bgCustom'))}
           <input type="text" class="archive-dash-bg-url" spellcheck="false" placeholder="https://… ou file:///C:/…" value="${escHtml(settings?.backgroundCustom || '')}">
         </label>
         <div class="archive-dash-form-actions">
-          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-wallpaper" ${settings?.wallpaper === false ? '' : 'checked'}> Mostrar plano de fundo</label>
-          <label class="archive-dash-range">Opacidade <input type="range" class="archive-dash-opacity" min="5" max="100" value="${Math.round((Number(settings?.opacity) || 0.72) * 100)}"></label>
+          <label class="archive-dash-check"><input type="checkbox" class="archive-dash-wallpaper" ${settings?.wallpaper === false ? '' : 'checked'}> ${escHtml(t('ap.showBg'))}</label>
+          <label class="archive-dash-range">${escHtml(t('ap.opacity'))} <input type="range" class="archive-dash-opacity" min="5" max="100" value="${Math.round((Number(settings?.opacity) || 0.72) * 100)}"></label>
         </div>
       </section>
       <section class="archive-dash-card">
-        <h3>Comportamento</h3>
-        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-autocorrect" ${settings?.autocorrect === false ? '' : 'checked'}> Autocorreção em português ao digitar espaço</label>
-        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-default" ${settings?.dashboard === false ? '' : 'checked'}> Abrir as Configurações ao iniciar o app</label>
-        <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-appearance">Salvar aparência</button></div>
+        <div class="archive-dash-card-head"><h3>${escHtml(t('ap.languageTitle'))}</h3><span class="archive-dash-chip">${escHtml(hubLang().toUpperCase())}</span></div>
+        <p class="archive-dash-text">${escHtml(t('ap.languageText'))}</p>
+        <label class="archive-dash-language-label">${escHtml(t('hub.language'))}
+          <select class="archive-dash-language">
+            ${HUB_LANGUAGES.map(code => `<option value="${code}" ${code === hubLang() ? 'selected' : ''}>${escHtml(HUB_LANGUAGE_LABELS[code])}</option>`).join('')}
+          </select>
+        </label>
+      </section>
+      <section class="archive-dash-card">
+        <h3>${escHtml(t('ap.behavior'))}</h3>
+        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-autocorrect" ${settings?.autocorrect === false ? '' : 'checked'}> ${escHtml(t('ap.autocorrect'))}</label>
+        <label class="archive-dash-check"><input type="checkbox" class="archive-dash-default" ${settings?.dashboard === false ? '' : 'checked'}> ${escHtml(t('ap.dashboardDefault'))}</label>
+        <div class="archive-dash-form-actions"><button type="button" class="archive-primary" data-action="save-appearance">${escHtml(t('ap.save'))}</button></div>
       </section>`;
   }
 
@@ -1863,16 +2389,16 @@
     const busy = ['downloading', 'verifying', 'installing'].includes(state.phase);
     return `
       <section class="archive-dash-card archive-dash-updates">
-        <div class="archive-dash-card-head"><h3>Atualizações</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${state.hasUpdate ? 'Disponível' : (state.phase === 'up-to-date' ? 'Em dia' : '—')}</span></div>
-        <p class="archive-dash-version-line">Versão instalada: <strong>${escHtml(state.currentVersion || dashData?.version || '2.9.0')}</strong>${state.latestVersion ? ` · Última publicada: <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
+        <div class="archive-dash-card-head"><h3>${escHtml(t('up.title'))}</h3><span class="archive-dash-state" data-on="${!!state.hasUpdate}">${escHtml(state.hasUpdate ? t('up.available') : (state.phase === 'up-to-date' ? t('up.uptodate') : '—'))}</span></div>
+        <p class="archive-dash-version-line">${escHtml(t('up.installed'))} <strong>${escHtml(state.currentVersion || dashData?.version || '2.10.0')}</strong>${state.latestVersion ? ` · ${escHtml(t('up.latest'))} <strong>${escHtml(state.latestVersion)}</strong>` : ''}</p>
         <p class="archive-dash-text">${escHtml(updateLabel(state))}</p>
         ${busy || state.phase === 'available' ? `<div class="archive-dash-bar archive-dash-bar-update"><span style="width:${progress}%"></span></div>` : ''}
         <div class="archive-dash-form-actions">
-          <button type="button" data-action="check-update" ${busy ? 'disabled' : ''}>Verificar agora</button>
-          <button type="button" class="archive-primary" data-action="install-update" ${!state.hasUpdate || busy ? 'disabled' : ''}>Baixar e instalar ${state.latestVersion ? escHtml(state.latestVersion) : ''}</button>
+          <button type="button" data-action="check-update" ${busy ? 'disabled' : ''}>${escHtml(t('up.check'))}</button>
+          <button type="button" class="archive-primary" data-action="install-update" ${!state.hasUpdate || busy ? 'disabled' : ''}>${escHtml(t('up.install', { v: state.latestVersion || '' }))}</button>
         </div>
         ${state.notes ? `<pre class="archive-dash-release">${escHtml(state.notes)}</pre>` : ''}
-        <p class="archive-dash-note">O app confere o GitHub a cada 6 horas e instala sozinho quando há versão nova: baixa ArchiveCode-Setup.exe, confere o SHA-256 publicado e roda o instalador em silêncio.</p>
+        <p class="archive-dash-note">${escHtml(t('up.note'))}</p>
       </section>`;
   }
 
@@ -1904,24 +2430,24 @@
       const enabled = !!content.querySelector('.archive-dash-continue-enabled')?.checked;
       const repeat = !!content.querySelector('.archive-dash-continue-repeat')?.checked;
       const delayMs = Number(content.querySelector('.archive-dash-continue-delay')?.value) || 1500;
-      if (enabled && !prompt.trim()) return toast('Escreva o prompt de continuação antes de ativar a fila.', 8000);
+      if (enabled && !prompt.trim()) return toast(t('tk.needPrompt'), 8000);
       try {
         await saveContinuation({ prompt, enabled, repeat, delayMs: Math.max(800, Math.min(60000, delayMs)) });
         continuationIdleSince = 0;
-        logActivity(enabled ? 'Fila de continuação ativada.' : 'Fila de continuação em espera.');
-        toast(enabled ? 'Fila de continuação salva e ativa.' : 'Fila de continuação salva (em espera).', 6000);
+        logActivity(t(enabled ? 'tk.queueOn' : 'tk.queueOff'));
+        toast(t(enabled ? 'tk.queueSaved' : 'tk.queueSavedWaiting'), 6000);
         renderDashboard();
-      } catch (error) { toast('Fila de continuação: ' + (error?.message || String(error)), 9000); }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
     });
     action('toggle-autowarp', async () => {
       try {
         const saved = await api.autoWarpSet({ enabled: !autoWarpState });
         autoWarpState = saved?.enabled === true;
         applyAutoWarp(autoWarpState);
-        logActivity('Auto WARP ' + (autoWarpState ? 'ligado' : 'desligado') + ' nas Configurações.');
+        logActivity(t('tk.autoWarp') + ' · ' + t(autoWarpState ? 'ov.on' : 'ov.off'));
         if (autoWarpState) scheduleAutoWarpCheck(500);
         renderDashboard();
-      } catch (error) { toast('Auto WARP: ' + (error?.message || String(error)), 9000); }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
     });
     content.querySelectorAll('input[name="archive-dash-ip-method"]').forEach(radio => {
       radio.onchange = () => {
@@ -1934,7 +2460,7 @@
     async function saveIpFields() {
       const values = readIpFields(content);
       if (values.ipMethod === 'custom' && !values.ipCommand) {
-        toast('Preencha o comando de troca de IP ou escolha Cloudflare WARP.', 8000);
+        toast(t('tk.fillIp'), 8000);
         return null;
       }
       apply(await api.save(values));
@@ -1945,17 +2471,17 @@
       try {
         const saved = await saveIpFields();
         if (!saved) { button.disabled = false; return; }
-        logActivity('Troca de IP salva: ' + (saved.ipMethod === 'custom' ? 'comando próprio' : 'Cloudflare WARP') + '.');
-        toast('Troca de IP salva.', 5000);
+        logActivity(t('tk.ipSaved') + ' (' + (saved.ipMethod === 'custom' ? t('tk.customTitle') : t('tk.warpTitle')) + ')');
+        toast(t('tk.ipSaved'), 5000);
         renderDashboard();
-      } catch (error) { toast('Troca de IP: ' + (error?.message || String(error)), 9000); button.disabled = false; }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); button.disabled = false; }
     });
     action('rotate-ip', async () => {
       if (rotating) return;
       const before = ipControls();
       rotating = true;
       before.forEach(b => { b.disabled = true; });
-      setIpStatus('Trocando o IP…');
+      setIpStatus(t('tk.rotating'));
       try {
         if (!await saveIpFields()) return;
         const state = await api.rotate();
@@ -1964,15 +2490,15 @@
           ? state.PreviousAddress + ' → ' + state.Address
           : (ok ? state.Address : '');
         const message = ok
-          ? (state.PreviousAddress && state.PreviousAddress !== state.Address ? 'IP trocado: ' + moved : 'WARP reconectado · IP atual: ' + state.Address)
-          : (state?.Message || 'A troca de IP não confirmou o novo endereço.');
+          ? (state.PreviousAddress && state.PreviousAddress !== state.Address ? t('tk.ipRotated', { path: moved }) : t('tk.warpReconnected', { ip: state.Address }))
+          : (state?.Message || t('tk.ipNoConfirm'));
         setIpStatus(message);
         toast(message, ok ? 7000 : 12000);
-        logActivity('Troca de IP manual: ' + message);
+        logActivity(t('tk.rotateLog', { msg: message }));
         await warpStatus();
       } catch (error) {
-        setIpStatus('Falha: ' + (error?.message || String(error)));
-        toast('Trocar IP: ' + (error?.message || String(error)), 12000);
+        setIpStatus(t('tk.failStatus', { msg: cleanIpcMessage(error) }));
+        toast(cleanIpcMessage(error), 12000);
       } finally {
         rotating = false;
         before.forEach(b => { if (b.isConnected) b.disabled = false; });
@@ -1986,14 +2512,14 @@
       try {
         if (!await saveIpFields()) return;
         const state = await api.useSystem();
-        const message = state?.Message || 'Internet normal ativada. WARP desconectado.';
+        const message = state?.Message || t('tk.systemOn');
         setIpStatus(message);
-        logActivity('Internet normal ativada.');
+        logActivity(t('tk.systemLog'));
         toast(message);
         await warpStatus();
       } catch (error) {
-        setIpStatus('Falha: ' + (error?.message || String(error)));
-        toast('Internet normal: ' + (error?.message || String(error)), 12000);
+        setIpStatus(t('tk.failStatus', { msg: cleanIpcMessage(error) }));
+        toast(cleanIpcMessage(error), 12000);
       } finally {
         rotating = false;
         before.forEach(b => { if (b.isConnected) b.disabled = false; });
@@ -2005,9 +2531,9 @@
         if (!speechEl.isConnected) return;
         const d = info?.dictation || {};
         speechEl.textContent = d.available === false
-          ? 'Ditado indisponível: ' + (info?.binaryExists === false ? 'whisper-cli ausente' : 'modelo do Whisper ausente') + '. Rode tools/whisper-setup.js.'
-          : 'Pronto. Modelo único: ' + (d.singleModel || info?.singleModel || d.model || 'ggml-large-v3-turbo-q5_0.bin') + ' (parciais e final).';
-      }).catch(error => { if (speechEl.isConnected) speechEl.textContent = 'Não foi possível ler o ditado: ' + (error?.message || String(error)); });
+          ? t('tk.speechUnavailable', { what: t(info?.binaryExists === false ? 'tk.speechMissingExe' : 'tk.speechMissingModel') })
+          : t('tk.speechReady', { model: d.singleModel || info?.singleModel || d.model || 'ggml-large-v3-turbo-q5_0.bin' });
+      }).catch(error => { if (speechEl.isConnected) speechEl.textContent = t('tk.speechError', { msg: cleanIpcMessage(error) }); });
     }
     action('add-note', async () => {
       const input = content.querySelector('.archive-dash-note-input');
@@ -2016,9 +2542,9 @@
       try {
         const notes = [...(dashData?.notes || []), { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), text, done: false, created: Date.now() }];
         await persistNotes(notes);
-        logActivity('Nota adicionada.');
+        logActivity(t('nt.added'));
         renderDashboard();
-      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
     });
     const noteInput = content.querySelector('.archive-dash-note-input');
     if (noteInput) noteInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); content.querySelector('[data-action="add-note"]')?.click(); } };
@@ -2027,14 +2553,14 @@
       try {
         await persistNotes((dashData?.notes || []).map(note => note.id === id ? { ...note, done: !note.done } : note));
         renderDashboard();
-      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
     });
     action('remove-note', async button => {
       const id = button.dataset.id;
       try {
         await persistNotes((dashData?.notes || []).filter(note => note.id !== id));
         renderDashboard();
-      } catch (error) { toast('Notas: ' + (error?.message || String(error)), 9000); }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
     });
     action('save-appearance', async button => {
       button.disabled = true;
@@ -2050,11 +2576,27 @@
       try {
         const saved = await api.save(next);
         apply(saved);
-        logActivity('Aparência salva: fundo ' + (BACKGROUND_LABELS[saved.background] || saved.background) + '.');
-        toast('Aparência salva.', 5000);
+        logActivity(t('ap.saved') + ' · ' + t('ap.bg') + ': ' + backgroundLabel(saved.background));
+        toast(t('ap.saved'), 5000);
         renderDashboard();
-      } catch (error) { toast('Aparência: ' + (error?.message || String(error)), 9000); button.disabled = false; }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); button.disabled = false; }
     });
+    // O idioma grava na hora e re-renderiza o hub inteiro no idioma novo (apply cuida do resto).
+    const languageSelect = content.querySelector('.archive-dash-language');
+    if (languageSelect) {
+      languageSelect.onchange = async () => {
+        const code = HUB_LANGUAGES.includes(languageSelect.value) ? languageSelect.value : 'pt';
+        languageSelect.disabled = true;
+        try {
+          const saved = await api.save({ language: code });
+          apply(saved);
+          toast(t('ap.langSaved') + ' · ' + HUB_LANGUAGE_LABELS[code], 4000);
+        } catch (error) {
+          toast(cleanIpcMessage(error), 9000);
+          languageSelect.disabled = false;
+        }
+      };
+    }
     content.querySelectorAll('.archive-dash-swatch').forEach(swatch => {
       swatch.onclick = () => {
         content.querySelectorAll('.archive-dash-swatch').forEach(item => { item.dataset.active = String(item === swatch); });
@@ -2065,20 +2607,20 @@
     const opacity = content.querySelector('.archive-dash-opacity');
     if (opacity) opacity.oninput = () => document.documentElement.style.setProperty('--archive-wallpaper-opacity', String(Number(opacity.value) / 100));
     action('check-update', async button => {
-      button.disabled = true; button.textContent = 'Verificando…';
+      button.disabled = true; button.textContent = t('up.checking');
       try {
         updateState = await api.updateCheck();
-        logActivity('Verificação de atualização manual: ' + updateLabel(updateState) + '.');
-      } catch (error) { toast('Atualização: ' + (error?.message || String(error)), 9000); }
+        logActivity(t('upd.checkLog', { msg: updateLabel(updateState) }));
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
       finally { renderDashboard(); }
     });
     action('install-update', async button => {
-      button.disabled = true; button.textContent = 'Iniciando download…';
+      button.disabled = true; button.textContent = t('up.installing');
       try {
         const state = await api.updateInstall();
         if (state) updateState = state;
-        logActivity('Instalação de atualização solicitada.');
-      } catch (error) { toast('Atualização: ' + (error?.message || String(error)), 9000); }
+        logActivity(t('upd.installLog'));
+      } catch (error) { toast(cleanIpcMessage(error), 9000); }
       finally { renderDashboard(); }
     });
 
@@ -2119,13 +2661,13 @@
     });
     const detectProviderModels = async form => {
       const { baseURL, apiKey } = providerValues(form);
-      if (!baseURL) throw Error('Informe a Base URL antes de detectar os modelos.');
-      setProviderFeedback('Consultando /models…');
+      if (!baseURL) throw Error(t('pr.missingUrlDetect'));
+      setProviderFeedback(t('pr.detecting'));
       const result = await api.detectModels({ baseURL, apiKey });
-      if (!form.root.isConnected) throw Error('A tela mudou durante a detecção. Abra Provedores e detecte de novo.');
+      if (!form.root.isConnected) throw Error(t('pr.changedScreen'));
       const models = Array.isArray(result?.models) ? result.models : [];
       form.models.value = models.join('\n');
-      setProviderFeedback(models.length + ' modelo(s) encontrado(s). Revise a lista e clique em Salvar provedor.');
+      setProviderFeedback(t('pr.detected', { n: models.length }));
       return models;
     };
     const refreshProviders = async () => {
@@ -2151,19 +2693,17 @@
       const form = providerForm();
       if (!form) return;
       const values = providerValues(form);
-      if (!values.name) return setProviderFeedback('Informe um nome para o provedor.', 'erro');
-      if (!values.baseURL) return setProviderFeedback('Informe a Base URL do provedor.', 'erro');
+      if (!values.name) return setProviderFeedback(t('pr.missingName'), 'erro');
+      if (!values.baseURL) return setProviderFeedback(t('pr.missingUrl'), 'erro');
       setProviderBusy(true);
       try {
         let models = values.modelsText.split(/\r?\n/).map(id => id.trim()).filter(Boolean);
         if (!models.length) models = await detectProviderModels(form);
-        setProviderFeedback('Salvando provedor…');
+        setProviderFeedback(t('pr.saving'));
         const saved = await api.saveProvider({ name: values.name, baseURL: values.baseURL, apiKey: values.apiKey, models });
-        logActivity('Provedor personalizado salvo: ' + saved.name + ' (' + saved.models + ' modelos).');
+        logActivity(t('pr.savedLog', { name: saved.name, models: saved.models }));
         providerNotice = {
-          text: saved.reloadPending
-            ? 'Provedor salvo. Reabra o Archive Code para carregar os modelos.'
-            : 'Provedor salvo. Os modelos já estão disponíveis no seletor.',
+          text: saved.reloadPending ? t('pr.savedReload') : t('pr.saved'),
           kind: 'ok'
         };
         toast(providerNotice.text, 6000);
@@ -2180,7 +2720,7 @@
       if (!form) return;
       if (form.name) form.name.value = '';
       if (form.url) form.url.value = '';
-      if (form.key) { form.key.value = ''; form.key.placeholder = PROVIDER_KEY_PLACEHOLDER; }
+      if (form.key) { form.key.value = ''; form.key.placeholder = t('pr.keyPlaceholderKey'); }
       if (form.models) form.models.value = '';
       if (form.hint) { form.hint.hidden = true; form.hint.textContent = ''; }
       providerPickedFree = null;
@@ -2193,19 +2733,23 @@
       providerPickedFree = provider.id;
       form.name.value = String(provider.name || '').slice(0, 100);
       form.url.value = String(provider.baseURL || '');
-      form.key.value = '';
-      form.key.placeholder = provider.key === 'none' ? 'Sem chave — deixe vazio para este provedor' : 'Cole a API key do provedor';
+      // Provedor com chave publica (OpenCode Zen) ja vem com ela preenchida e pode ser salvo assim.
+      const publicKey = typeof provider.publicKey === 'string' ? provider.publicKey : '';
+      form.key.value = publicKey;
+      form.key.placeholder = provider.key === 'none'
+        ? t('pr.keyPlaceholderNone')
+        : (publicKey ? t('pr.keyPlaceholderOptional') : t('pr.keyPlaceholderKey'));
       form.models.value = '';
       if (String(provider.baseURL || '').includes('{account_id}')) {
-        form.hint.textContent = 'Troque {account_id} pelo ID da sua conta Cloudflare, visível no painel do Workers AI.';
+        form.hint.textContent = t('pr.cloudflareHint');
         form.hint.hidden = false;
       } else {
         form.hint.hidden = true;
         form.hint.textContent = '';
       }
       setProviderFeedback(provider.key === 'none'
-        ? 'Provedor sem chave preenchido. Clique em Detectar modelos e depois em Salvar provedor.'
-        : 'Provedor preenchido. Cole a API key (crie no link "Criar chave" se precisar), ajuste a Base URL se preciso e clique em Detectar modelos.');
+        ? t('pr.filledNone')
+        : (publicKey ? t('pr.filledPublic') : t('pr.filledKey')));
       form.root.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       (provider.key === 'none' ? form.detect : form.key)?.focus();
     });
@@ -2213,73 +2757,113 @@
       const id = button.dataset.id || '';
       const name = button.dataset.name || id;
       if (!id) return;
-      if (!window.confirm('Remover o provedor "' + name + '"? A chave salva em archive-secrets também é apagada.')) return;
+      if (!window.confirm(t('pr.removeConfirm', { name }))) return;
       button.disabled = true;
       try {
         const result = await api.removeProvider({ id });
-        const message = result?.reloadPending
-          ? 'Provedor removido. Reabra o Archive Code para atualizar o seletor.'
-          : 'Provedor removido e serviço recarregado.';
-        logActivity('Provedor removido: ' + name + '.');
+        const message = result?.reloadPending ? t('pr.removedReload') : t('pr.removed');
+        logActivity(t('pr.removedLog', { name }));
         toast(message, 6000);
         providerNotice = { text: '', kind: '' };
         await refreshProviders();
         renderDashboard();
-      } catch (error) { toast('Remover provedor: ' + cleanIpcMessage(error), 9000); button.disabled = false; }
+      } catch (error) { toast(cleanIpcMessage(error), 9000); button.disabled = false; }
     });
 
-    // Skills: busca local e abertura de pasta/arquivo pelo sistema.
+    // Agentes: filtro em memoria (a lista e pequena) e abertura das pastas/arquivo pelo sistema.
+    const agentSearch = content.querySelector('.archive-dash-agent-search');
+    if (agentSearch) {
+      agentSearch.oninput = () => { agentFilter = agentSearch.value; rerenderKeepingFocus('.archive-dash-agent-search'); };
+      if (agentFilter) {
+        agentSearch.focus();
+        try { agentSearch.setSelectionRange(agentSearch.value.length, agentSearch.value.length); } catch {}
+      }
+    }
+    action('open-agents-folder', async button => {
+      const target = button.dataset.target === 'install' ? 'install' : 'config';
+      try {
+        const result = await api.openAgentsFolder({ target });
+        if (result?.opened) {
+          logActivity(t('agents.folderLog', { path: result.folder }));
+          toast(t('opened.folder', { path: result.folder }), 6000);
+        } else {
+          toast(t('opened.fail', { msg: result?.error || t('err.generic') }), 9000);
+        }
+      } catch (error) { toast(t('opened.fail', { msg: cleanIpcMessage(error) }), 9000); }
+    });
+    action('open-config-folder', async () => {
+      try {
+        const result = await api.openConfigFolder();
+        if (result?.opened) {
+          logActivity(t('sys.opened', { path: result.folder }));
+          toast(t('opened.folder', { path: result.folder }), 6000);
+        } else {
+          toast(t('opened.fail', { msg: result?.error || t('err.generic') }), 9000);
+        }
+      } catch (error) { toast(t('opened.fail', { msg: cleanIpcMessage(error) }), 9000); }
+    });
+    action('open-agent', async button => {
+      try {
+        const result = await api.openAgent({ id: button.dataset.id || '' });
+        if (result?.opened) {
+          logActivity(t('agents.agentFileLog', { id: result.id }));
+          toast(t('opened.agentFile', { path: result.file }), 6000);
+        } else {
+          toast(t('opened.fileFail', { msg: result?.error || t('err.generic') }), 9000);
+        }
+      } catch (error) { toast(t('opened.fileFail', { msg: cleanIpcMessage(error) }), 9000); }
+    });
+
+    // Skills: filtro em memoria sobre a lista inteira; so um lote de cards vira DOM.
     const skillSearch = content.querySelector('.archive-dash-skill-search');
     if (skillSearch) {
-      const normalize = text => String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const applySkillFilter = () => {
+      skillSearch.oninput = () => {
         skillFilter = skillSearch.value;
-        const terms = normalize(skillFilter).split(/\s+/).filter(Boolean);
-        let visible = 0;
-        content.querySelectorAll('.archive-dash-skill').forEach(card => {
-          const hay = normalize(card.dataset.search || '');
-          const match = terms.every(term => hay.includes(term));
-          card.hidden = !match;
-          if (match) visible++;
-        });
-        const total = Array.isArray(skillsData?.skills) ? skillsData.skills.length : 0;
-        const counter = content.querySelector('.archive-dash-skill-count');
-        if (counter) counter.textContent = visible + ' de ' + total + ' skills' + (terms.length ? ' · filtro: ' + skillFilter.trim() : '');
+        skillLimit = SKILL_PAGE_SIZE;
+        rerenderKeepingFocus('.archive-dash-skill-search');
       };
-      skillSearch.oninput = applySkillFilter;
       if (skillFilter) {
-        applySkillFilter();
         skillSearch.focus();
         try { skillSearch.setSelectionRange(skillSearch.value.length, skillSearch.value.length); } catch {}
       }
     }
+    action('skills-more', () => {
+      skillLimit = Math.max(SKILL_PAGE_SIZE, Math.floor(Number(skillLimit) || SKILL_PAGE_SIZE)) + SKILL_PAGE_SIZE;
+      rerenderKeepingScroll();
+    });
     action('open-skills-folder', async button => {
       const target = button.dataset.target || 'config';
       try {
         const result = await api.openSkillsFolder({ target });
-        if (result?.opened) logActivity('Pasta de skills aberta: ' + result.folder + '.');
-        if (result?.opened) toast('Pasta aberta: ' + result.folder, 6000);
-        else toast('Não foi possível abrir a pasta: ' + (result?.error || 'o sistema não confirmou a abertura.'), 9000);
-      } catch (error) { toast('Abrir pasta das skills: ' + cleanIpcMessage(error), 9000); }
+        if (result?.opened) {
+          logActivity(t('sk.folderLog', { path: result.folder }));
+          toast(t('opened.folder', { path: result.folder }), 6000);
+        } else {
+          toast(t('opened.fail', { msg: result?.error || t('err.generic') }), 9000);
+        }
+      } catch (error) { toast(t('opened.fail', { msg: cleanIpcMessage(error) }), 9000); }
     });
     action('open-skill-folder', async button => {
       try {
         const result = await api.openSkillsFolder({ target: button.dataset.id });
-        if (result?.opened) logActivity('Pasta da skill aberta: ' + result.folder + '.');
-        if (result?.opened) toast('Pasta aberta: ' + result.folder, 6000);
-        else toast('Não foi possível abrir a pasta: ' + (result?.error || 'o sistema não confirmou a abertura.'), 9000);
-      } catch (error) { toast('Abrir pasta da skill: ' + cleanIpcMessage(error), 9000); }
+        if (result?.opened) {
+          logActivity(t('sk.skillFolderLog', { path: result.folder }));
+          toast(t('opened.folder', { path: result.folder }), 6000);
+        } else {
+          toast(t('opened.fail', { msg: result?.error || t('err.generic') }), 9000);
+        }
+      } catch (error) { toast(t('opened.fail', { msg: cleanIpcMessage(error) }), 9000); }
     });
     action('open-skill', async button => {
       try {
         const result = await api.openSkill({ id: button.dataset.id });
         if (result?.opened) {
-          logActivity('SKILL.md aberto: ' + result.id + '.');
-          toast('SKILL.md aberto: ' + result.file, 6000);
+          logActivity(t('sk.fileLog', { id: result.id }));
+          toast(t('opened.skillFile', { path: result.file }), 6000);
         } else {
-          toast('Não foi possível abrir o SKILL.md: ' + (result?.error || 'o editor padrão recusou o arquivo.'), 9000);
+          toast(t('opened.fileFail', { msg: result?.error || t('err.generic') }), 9000);
         }
-      } catch (error) { toast('Abrir SKILL.md: ' + cleanIpcMessage(error), 9000); }
+      } catch (error) { toast(t('opened.fileFail', { msg: cleanIpcMessage(error) }), 9000); }
     });
   }
 
@@ -2294,10 +2878,11 @@
     });
     const title = el.querySelector('.archive-dash-title');
     const sub = el.querySelector('.archive-dash-sub');
-    if (title) title.textContent = view[1];
+    const label = viewLabel(view[0]);
+    if (title) title.textContent = label;
     if (sub) sub.textContent = dashView === 'overview'
-      ? (dashData?.projectDir || 'Projeto ativo') + (dashData?.mcp ? ' · MCP único: ' + dashData.mcp : '')
-      : view[1] + ' · Archive Code v' + (dashData?.version || '2.9.0');
+      ? (dashData?.projectDir || t('hub.eyebrow')) + (dashData?.mcp ? ' · MCP: ' + dashData.mcp : '')
+      : label + ' · Archive Code v' + (dashData?.version || '2.10.0');
     const content = el.querySelector('.archive-dash-content');
     if (!content) return;
     content.dataset.view = dashView;

@@ -1,4 +1,4 @@
-// Teste do runtime Archive Code 2.9.0: resolve caminhos, inicializa em diretorios temporarios,
+// Teste do runtime Archive Code 2.10.0: resolve caminhos, inicializa em diretorios temporarios,
 // confere conteudo semeado, sincronizacao .opencode, MCP unico archive-skills (nativo + SKW por proxy),
 // ditado de modelo unico, preferencias, atualizador GitHub e recursos do overlay.
 const fs = require('node:fs');
@@ -294,7 +294,7 @@ const checks = {
       e.ARCHIVE_PROFILE_ROOT === paths.profile && e.ARCHIVE_CONFIG_ROOT === paths.config && e.ARCHIVE_INSTALL_ROOT === install && !('OPENCODE_CONFIG' in e);
   })(),
   defaultPort: DEFAULT_PORT === 3088 && state.port === undefined,
-  runtimeVersion: RUNTIME_VERSION === '2.9.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
+  runtimeVersion: RUNTIME_VERSION === '2.10.0' && MCP_NAME === 'archive-skills' && SKW_MCP_NAME === 'SKW-CRACKER-V3' && LEGACY_MCP_NAMES.includes('SKW-CRACKER-V3') && LEGACY_MCP_NAMES.includes('skw-crack-v3-mcp'),
   mcpEmbedded: Array.isArray(mcp?.command) && mcp.command[0] === paths.node && mcp.command[1] === paths.mcpServer && mcp.command.includes('--mcp') && mcp.command.includes('all') && mcp.enabled === true,
   mcpSingle: mcpKeys.length === 1 && mcpKeys[0] === MCP_NAME && projectMcpKeys.length === 1 && projectMcpKeys[0] === MCP_NAME,
   mcpLegacyRemoved: LEGACY_MCP_NAMES.every(n => !config.mcp?.[n]) && !projectConfig.mcp?.['SKW-CRACKER-V2'] && !projectConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.[SKW_MCP_NAME] && !cleanConfig.mcp?.['skw-crack-v3-mcp'],
@@ -305,9 +305,10 @@ const checks = {
     if (typeof freeProviders !== 'function') return false;
     const catalog = freeProviders();
     const ids = catalog.map(p => p.id);
-    return Array.isArray(catalog) && catalog.length === 17
+    return Array.isArray(catalog) && catalog.length === 18
       && catalog.every(p => !('local' in p) && p.local !== true && !['ollama', 'lmstudio', 'llamacpp', 'mistral', 'github', 'huggingface'].includes(p.id))
       && catalog.every(p => typeof p.signup === 'string' && p.signup.startsWith('https://') && ['free', 'trial', 'nokey'].includes(p.kind) && typeof p.note === 'string' && p.note.length > 0)
+      && catalog.some(p => p.id === 'opencode' && p.key === 'optional' && p.publicKey === 'public' && p.kind === 'free' && p.baseURL === 'https://opencode.ai/inference/openai/v1' && p.signup === 'https://opencode.ai/auth')
       && catalog.some(p => p.id === 'pollinations' && p.key === 'none' && p.kind === 'nokey')
       && catalog.some(p => p.id === 'openrouter' && p.freeOnly === true && p.key === 'required' && p.kind === 'free')
       && catalog.some(p => p.id === 'cloudflare' && p.baseURL.includes('{account_id}'))
@@ -321,7 +322,7 @@ const checks = {
   syncMcp: Array.isArray(projectMcp?.command) && projectMcp.command.includes(paths.mcpServer) && projectMcp.enabled === true,
   syncSkwMerged: projectConfig.mcp?.[SKW_MCP_NAME] === undefined && projectMcpKeys.length === 1,
   syncManifestMcp: Array.isArray(sync.mcp) && sync.mcp.length === 1 && sync.mcp[0] === MCP_NAME,
-  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.9.0',
+  mcpServerInit: initResult?.serverInfo?.name === 'archive-skills' && initResult?.serverInfo?.version === '2.10.0',
   mcpTools: Array.isArray(toolsResult?.tools) && toolsResult.tools.some(t => t.name === 'skill_router_suggest') && toolsResult.tools.length >= 51 && ['screen_info', 'screen_capture', 'screen_ocr', 'screen_stream_start', 'screen_stream_stop', 'screen_stream_status', 'screen_look', 'screen_burst', 'screen_watch', 'window_list', 'window_focus', 'window_action', 'mouse_move', 'mouse_click', 'mouse_drag', 'mouse_scroll', 'keyboard_type', 'keyboard_key', 'keyboard_state', 'clipboard', 'ui_find', 'ui_invoke'].every(n => toolsResult.tools.some(t => t.name === n))
     && skwNames.every(n => toolsResult.tools.some(t => t.name === 'skw_' + n && /^\[SKW CRACKER V3\]/.test(t.description || ''))),
   mcpSkwProxy: skwStatusIsError === false && skwStatusText.includes('SKW CRACK V3') && skwStatusText.includes('status_cracker') && skwAmbienteText.trim().length > 0 && byId(7)?.result?.isError !== true,
@@ -349,12 +350,13 @@ checks.prefsSaved = fs.existsSync(path.join(configDir, 'archive-ui.json')) && sa
 // Troca de IP, painel, autocorrecao e fundo: campos novos, normalizacao de comando e clamp de tamanho.
 const freshSettings = require(path.join(runtime, 'agents-settings.cjs'))(path.join(tmp, 'settings-fresh'));
 const freshPrefs = freshSettings.read();
-checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'warp' && !('dictationModel' in freshPrefs);
-const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
-checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
-const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, background: 'invalido', backgroundCustom: 42, instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.settingsDefaults = freshPrefs.dashboard === true && freshPrefs.autocorrect === true && freshPrefs.background === 'tropa' && freshPrefs.backgroundCustom === '' && freshPrefs.ipMethod === 'warp' && freshPrefs.language === 'pt' && !('dictationModel' in freshPrefs);
+const savedIp = settings.save({ ipMethod: 'custom', ipCommand: '  meu-rotador.exe --next  ', ipRestore: 'restaurar-rede\nagora', dashboard: false, autocorrect: false, background: 'nebula', backgroundCustom: '  https://exemplo.test/fundo.jpg  ', language: 'en', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
+checks.settingsIp = savedIp.ipMethod === 'custom' && savedIp.ipCommand === 'meu-rotador.exe --next' && savedIp.ipRestore === 'restaurar-rede agora' && savedIp.dashboard === false && savedIp.autocorrect === false && savedIp.background === 'nebula' && savedIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedIp.language === 'en' && savedIp.instructions === 'teste' && !('dictationModel' in savedIp);
+const savedBadIp = settings.save({ ipMethod: 'invalido', ipCommand: 'x'.repeat(2500), ipRestore: 42, background: 'invalido', backgroundCustom: 42, language: 'fr', instructions: 'teste', instructionsRevision: settings.read().instructionsRevision });
 const savedDefaults = settings.read();
-checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedDefaults.ipMethod === 'warp' && !('dictationModel' in savedDefaults);
+checks.settingsIpClamp = savedBadIp.ipMethod === 'warp' && savedBadIp.ipCommand.length === 2000 && savedBadIp.ipRestore === '' && savedBadIp.background === 'tropa' && savedBadIp.backgroundCustom === 'https://exemplo.test/fundo.jpg' && savedBadIp.dashboard === false && savedBadIp.autocorrect === false && savedBadIp.language === 'en' && savedDefaults.ipMethod === 'warp' && !('dictationModel' in savedDefaults);
+checks.settingsLanguage = freshSettings.save({ language: 'xx' }).language === 'pt' && settings.save({ language: 'es' }).language === 'es' && settings.LANGUAGES?.join(',') === 'pt,en,es';
 
 // Provedores personalizados: salvar grava providers.<id> no opencode.json e a chave em archive-secrets;
 // a listagem nunca devolve a chave; removeProvider apaga entrada e segredo e recusa id que nao seja custom-*.
@@ -488,12 +490,34 @@ checks.dashboardRenderer = customJs.includes('archive-dash') && customJs.include
 checks.dashboardCss = customCss.includes('.archive-dash') && customCss.includes('.archive-dash-side') && customCss.includes('.archive-dash-main') && customCss.includes('.archive-wordmark') && customCss.includes('.archive-free-item')
   && customCss.includes('html[data-archive-background="aurora"]') && customCss.includes('html[data-archive-background="nebula"]') && customCss.includes('html[data-archive-background="grid"]') && customCss.includes('html[data-archive-background="mono"]') && customCss.includes('html[data-archive-background="custom"]')
   && customCss.includes('animation: archive-aurora') && customCss.includes('animation: archive-nebula') && customCss.includes('@media (prefers-reduced-motion: reduce)') && /html\s*\{\s*background:\s*#000/.test(customCss);
-checks.hubProvidersSkills = customJs.includes("['providers', 'Provedores'") && customJs.includes("['skills', 'Skills'") && customJs.includes('function providersTemplate') && customJs.includes('function skillsTemplate')
+checks.hubProvidersSkills = customJs.includes("['providers', '◆'") && customJs.includes("['skills', '✦'") && customJs.includes('function providersTemplate') && customJs.includes('function skillsTemplate')
   && customJs.includes('data-action="save-provider"') && customJs.includes('data-action="detect-models"') && customJs.includes('data-action="use-free"') && customJs.includes('data-action="remove-provider"') && customJs.includes('data-action="open-skills-folder"') && customJs.includes('data-action="open-skill"')
-  && customJs.includes('api.providersList') && customJs.includes('api.skillsList') && customJs.includes('api.openSkillsFolder') && customJs.includes('api.openSkill') && customJs.includes('api.removeProvider') && customJs.includes('api.freeApis') && customJs.includes('PROVIDER_KEY_PLACEHOLDER')
-  && mainCustom.includes("ipcMain.handle('archive:providers-list'") && mainCustom.includes("ipcMain.handle('archive:remove-provider'") && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:open-skills-folder'") && mainCustom.includes("ipcMain.handle('archive:open-skill'") && mainCustom.includes('listConfiguredProviders') && mainCustom.includes('providers.removeProvider') && mainCustom.includes('skillsLib.loadSkills(true)') && mainCustom.includes('skillsLib.getSkill(')
+  && customJs.includes('api.providersList') && customJs.includes('api.skillsList') && customJs.includes('api.openSkillsFolder') && customJs.includes('api.openSkill') && customJs.includes('api.removeProvider') && customJs.includes('api.freeApis') && customJs.includes('pr.keyPlaceholderKey') && !customJs.includes('PROVIDER_KEY_PLACEHOLDER') && !customJs.includes('BACKGROUND_LABELS')
+  && mainCustom.includes("ipcMain.handle('archive:providers-list'") && mainCustom.includes("ipcMain.handle('archive:remove-provider'") && mainCustom.includes("ipcMain.handle('archive:skills-list'") && mainCustom.includes("ipcMain.handle('archive:open-skills-folder'") && mainCustom.includes("ipcMain.handle('archive:open-skill'") && mainCustom.includes('listConfiguredProviders') && mainCustom.includes('providers.removeProvider') && mainCustom.includes('skillsLib.loadSkills()') && !mainCustom.includes('skillsLib.loadSkills(true)') && mainCustom.includes('skillsLib.getSkill(')
   && preloadIndex.includes("invoke('archive:providers-list')") && preloadIndex.includes("invoke('archive:remove-provider'") && preloadIndex.includes("invoke('archive:skills-list')") && preloadIndex.includes("invoke('archive:open-skills-folder'") && preloadIndex.includes("invoke('archive:open-skill'") && preloadIndex.includes('providersList:') && preloadIndex.includes('removeProvider:') && preloadIndex.includes('skillsList:') && preloadIndex.includes('openSkillsFolder:') && preloadIndex.includes('openSkill:')
   && customCss.includes('.archive-dash-providers') && customCss.includes('.archive-dash-provider-item') && customCss.includes('.archive-dash-provider-feedback') && customCss.includes('.archive-dash-skills') && customCss.includes('.archive-dash-skill') && customCss.includes('.archive-dash-skill-search');
+// v2.10.0: idioma do hub ao vivo (pt/en/es), botoes OLED com fundo/borda/hover, pasta dos agentes,
+// abertura de agente, busca de agentes, skills em lotes de 120, API do OpenCode e indice de skills.
+checks.hubV210 = customJs.includes('HUB_I18N') && customJs.includes("HUB_LANGUAGES = ['pt', 'en', 'es']") && customJs.includes('function localizeDashboardShell') && customJs.includes('select class="archive-dash-language"') && customJs.includes('updateLabel(') && customJs.includes('function viewLabel(') && customJs.includes('langChanged') && customJs.includes("t('err.generic')")
+  && customJs.includes('SKILL_PAGE_SIZE = 120') && customJs.includes('function filteredSkills') && customJs.includes('data-action="skills-more"') && customJs.includes('function rerenderKeepingFocus') && customJs.includes('function rerenderKeepingScroll')
+  && customJs.includes('data-action="open-agents-folder"') && customJs.includes('data-action="open-agent"') && customJs.includes('data-action="open-config-folder"') && customJs.includes('archive-dash-agent-search') && customJs.includes('archive-dash-agent-chips')
+  && customJs.includes('provider.publicKey') && customJs.includes('pr.filledPublic') && customJs.includes('pr.keyPlaceholderOptional') && !customJs.includes('2.9.0')
+  && mainCustom.includes('function agentsFolders') && mainCustom.includes('function openFolder') && mainCustom.includes('function listAgents') && mainCustom.includes("ipcMain.handle('archive:open-agents-folder'") && mainCustom.includes("ipcMain.handle('archive:open-config-folder'") && mainCustom.includes("ipcMain.handle('archive:open-agent'") && mainCustom.includes('agentFolders') && mainCustom.includes('archive:open-agent') && !mainCustom.includes('loadSkills(true)')
+  && preloadIndex.includes('openAgentsFolder:') && preloadIndex.includes('openAgent:') && preloadIndex.includes('openConfigFolder:') && preloadIndex.includes("invoke('archive:open-agents-folder'") && preloadIndex.includes("invoke('archive:open-agent'") && preloadIndex.includes("invoke('archive:open-config-folder'")
+  && customCss.includes('.archive-dash-language') && customCss.includes('.archive-dash-skills-more') && customCss.includes('.archive-dash-agent-chips') && customCss.includes('.archive-dash-link:hover') && customCss.includes('.archive-dash-nav button:hover')
+  && !/\.archive-dash-nav button \{[^}]*border: 1px solid transparent[^}]*background: transparent/.test(customCss) && !/\.archive-dash-link \{[^}]*background: transparent/.test(customCss) && customCss.includes('v2.10.0');
+checks.skillsIndex = (() => {
+  const indexFile = path.join(runtime, 'defaults', 'skills-index.json');
+  if (!fs.existsSync(indexFile)) return false;
+  const indexData = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
+  const listed = skillsLib.loadSkills();
+  const sample = listed.find(s => s.id === 'frontend-design');
+  return indexData.version === 1 && Array.isArray(indexData.skills) && indexData.skills.length >= 140
+    && skillsLib.skillsIndexFile() === indexFile
+    && Array.isArray(listed) && listed.length >= indexData.skills.length
+    && !!sample && typeof sample.name === 'string' && sample.name.length > 0 && typeof sample.description === 'string' && sample.description.length > 0
+    && typeof sample.text === 'string' && sample.text.length > 100;
+})();
 checks.autocorrect = customJs.includes('AUTOCORRECT') && customJs.includes('autocorrectAtCaret') && customJs.includes("insertText") && customJs.includes('archiveAutocorrect') && customJs.includes("'off'") && customJs.includes('[data-mention]') && customJs.includes('archive-dash-autocorrect');
 checks.continuation = customJs.includes('checkContinuation') && customJs.includes('setInterval(checkContinuation') && customJs.includes('archive-dash-continue-enabled') && customJs.includes('archive-dash-continue-prompt') && customJs.includes('AUTO_WARP_LIMIT');
 checks.autoUpdateGithub = updatesMain.includes('api.github.com') && updatesMain.includes('ArchiveCode-Setup.exe') && updatesMain.includes('/wait-pid=') && updatesMain.includes('sha256') && updatesMain.includes('ARCHIVE_DISABLE_UPDATE') && updatesMain.includes('pickRelease') && updatesMain.includes('archive:update-state') && updatesMain.includes('registerArchiveUpdates') && updatesMain.includes('/silent') && updatesMain.includes('/no-launch')

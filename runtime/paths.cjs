@@ -4,7 +4,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const jailbreaks = require('./jailbreaks.cjs');
 
-const VERSION = '2.9.0';
+const VERSION = '2.10.0';
 const APP_ID = 'ai.archive.desktop';
 const CONFIG_DIRNAME = 'archive';
 const DEFAULT_PORT = 3088;
@@ -74,20 +74,37 @@ function copyMissing(source, target) {
   }
 }
 
+// Um arquivo so precisa ser reescrito quando muda. Checar tamanho e mtime vem antes de
+// ler o conteudo: a biblioteca de skills tem 11.820 arquivos e o startup nao pode reler
+// tudo a cada abertura. O destino recem-copiado fica com mtime >= origem e e pulado; um
+// build/update novo grava a origem com mtime mais recente e forca a comparacao.
+function sameFileContent(from, to) {
+  try {
+    const a = fs.statSync(from);
+    const b = fs.statSync(to);
+    if (a.size !== b.size) return false;
+    if (b.mtimeMs >= a.mtimeMs) return true;
+    return fs.readFileSync(from).compare(fs.readFileSync(to)) === 0;
+  } catch { return false; }
+}
+
 // Copia a arvore sobrescrevendo arquivos existentes (usado para os defaults do Archive Code).
 function copyOverwrite(source, target) {
   if (!fs.existsSync(source)) return;
   if (!fs.statSync(source).isDirectory()) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (!fs.existsSync(target) || fs.readFileSync(source).compare(fs.readFileSync(target)) !== 0) fs.copyFileSync(source, target);
+    if (!fs.existsSync(target) || !sameFileContent(source, target)) fs.copyFileSync(source, target);
     return;
   }
-  fs.mkdirSync(target, { recursive: true });
+  if (!fs.existsSync(target)) {
+    fs.cpSync(source, target, { recursive: true });
+    return;
+  }
   for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
     const from = path.join(source, entry.name);
     const to = path.join(target, entry.name);
     if (entry.isDirectory()) copyOverwrite(from, to);
-    else if (!fs.existsSync(to) || fs.readFileSync(from).compare(fs.readFileSync(to)) !== 0) fs.copyFileSync(from, to);
+    else if (!fs.existsSync(to) || !sameFileContent(from, to)) fs.copyFileSync(from, to);
   }
 }
 
@@ -207,6 +224,17 @@ function initialize(paths) {
   }
   // Skills do Archive Code sao autoritativas: atualizam versoes antigas sem apagar arquivos extras.
   copyOverwrite(path.join(defaults, 'skills'), path.join(paths.config, 'skills'));
+  // Indice da pasta do usuario/config (o da instalacao vem pronto do build). Sem ele cada
+  // processo do MCP releria os 2.4 mil SKILL.md; o loadSkills valida mtime por arquivo.
+  const configSkillsDir = path.join(paths.config, 'skills');
+  const configSkillsIndex = path.join(paths.config, 'skills-index.json');
+  let configIndexStale = !fs.existsSync(configSkillsIndex);
+  if (!configIndexStale) {
+    try { configIndexStale = fs.statSync(configSkillsIndex).mtimeMs < fs.statSync(configSkillsDir).mtimeMs; } catch { configIndexStale = true; }
+  }
+  if (configIndexStale) {
+    try { require('./archive-skills.cjs').writeSkillsIndex(configSkillsIndex, configSkillsDir); } catch {}
+  }
   for (const legacy of LEGACY_PLUGIN_FILES) {
     fs.rmSync(path.join(paths.config, 'plugins', legacy), { force: true });
   }

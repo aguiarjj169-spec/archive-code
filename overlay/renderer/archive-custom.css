@@ -1,7 +1,7 @@
 @import url('./archive-tokens.css');
 
 /* ================================================================
-   Archive Code v2.9.0 — identidade OLED
+   Archive Code v2.10.0 — identidade OLED
    Preto puro, menta como único acento, foto de fundo limpa, movimento curto.
    ================================================================ */
 
@@ -601,7 +601,7 @@ html[data-archive-compact="true"] .archive-tools .archive-mark { display: none; 
 }
 
 /* ================================================================
-   Archive Code v2.9.0 — fundos animados, hub de Configurações OLED,
+   Archive Code v2.10.0 — fundos animados, hub de Configurações OLED,
    foto limpa, APIs grátis na nuvem e atualização automática (pt-BR)
    ================================================================ */
 
@@ -707,13 +707,21 @@ html[data-archive-background="custom"] #archive-wallpaper {
   position: relative;
   display: flex; align-items: center; gap: 10px;
   width: 100%; padding: 9px 11px;
-  border: 1px solid transparent; border-radius: 12px;
-  background: transparent; color: var(--archive-muted);
+  border: 1px solid var(--archive-oled-line); border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .04), rgba(255, 255, 255, .012));
+  color: var(--archive-muted);
   font: 600 12.5px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   text-align: left; cursor: pointer;
-  transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s var(--archive-ease);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+  transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s var(--archive-ease), box-shadow .18s ease;
 }
-.archive-dash-nav button:hover { background: rgba(255, 255, 255, .045); color: var(--archive-ink); transform: translateX(3px); }
+.archive-dash-nav button:hover {
+  background: linear-gradient(180deg, rgba(127, 227, 212, .13), rgba(127, 227, 212, .035));
+  border-color: var(--archive-accent-2-line);
+  color: var(--archive-ink);
+  transform: translateX(3px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 18px rgba(127, 227, 212, .07);
+}
 .archive-dash-nav button:active { transform: translateX(3px) scale(.985); }
 .archive-dash-nav button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 1px; }
 .archive-dash-nav button[data-active="true"] {
@@ -737,12 +745,14 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-back {
   padding: 8px 11px; border-radius: 11px;
   border: 1px solid var(--archive-oled-line-strong);
-  background: rgba(255, 255, 255, .04); color: var(--archive-ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: var(--archive-ink);
   font: 600 12px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
-  transition: background .16s ease, border-color .16s ease, transform .1s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  transition: background .16s ease, border-color .16s ease, transform .1s ease, box-shadow .18s ease;
 }
-.archive-dash-back:hover { background: rgba(127, 227, 212, .1); border-color: var(--archive-accent-2-line); }
-.archive-dash-back:active { transform: translateY(1px); }
+.archive-dash-back:hover { background: linear-gradient(180deg, rgba(127, 227, 212, .14), rgba(127, 227, 212, .04)); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
+.archive-dash-back:active { transform: translateY(1px) scale(.98); }
+.archive-dash-back:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
 
 .archive-dash-main { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .archive-dash-top {
@@ -757,13 +767,15 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-top-actions button {
   padding: 8px 13px; border-radius: 11px;
   border: 1px solid var(--archive-oled-line-strong);
-  background: rgba(255, 255, 255, .04); color: var(--archive-ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: var(--archive-ink);
   font: 600 12px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   transition: background .16s ease, border-color .16s ease, transform .1s ease, box-shadow .18s ease;
 }
-.archive-dash-top-actions button:hover { background: rgba(127, 227, 212, .1); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
+.archive-dash-top-actions button:hover { background: linear-gradient(180deg, rgba(127, 227, 212, .14), rgba(127, 227, 212, .04)); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
 .archive-dash-top-actions button:active { transform: translateY(1px) scale(.97); }
 .archive-dash-top-actions button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
+.archive-dash-top-actions button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
 .archive-dash-close { width: 36px; padding: 8px 0 !important; text-align: center; }
 
 .archive-dash-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 22px 34px 40px; scrollbar-width: thin; scrollbar-color: rgba(127, 227, 212, .22) transparent; }
@@ -829,12 +841,22 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-state { font: 700 10px/1.2 ui-monospace, Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--archive-faint); }
 .archive-dash-state[data-on="true"] { color: var(--archive-ok); }
 .archive-dash-link {
-  padding: 0; border: 0; background: transparent;
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 2px; padding: 7px 12px; border-radius: 10px;
+  border: 1px solid var(--archive-oled-line-strong);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02));
   color: var(--archive-accent-2); font: 600 11.5px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
-  transition: color .15s ease, transform .15s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  transition: color .15s ease, background .16s ease, border-color .16s ease, transform .15s ease, box-shadow .18s ease;
 }
-.archive-dash-link:hover { color: var(--archive-accent-2-strong); transform: translateX(3px); }
-.archive-dash-link:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; border-radius: 4px; }
+.archive-dash-link:hover {
+  color: #f4fffd; border-color: var(--archive-accent-2-line);
+  background: linear-gradient(180deg, rgba(127, 227, 212, .2), rgba(127, 227, 212, .06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 0 18px rgba(127, 227, 212, .1);
+  transform: translateX(3px);
+}
+.archive-dash-link:active { transform: translateX(3px) scale(.97); }
+.archive-dash-link:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
 .archive-dash-avatars { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
 .archive-dash-avatar {
   width: 38px; height: 38px; flex: none;
@@ -890,11 +912,12 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-form-actions button, .archive-dash-note-add button {
   padding: 8px 13px; border-radius: 11px;
   border: 1px solid var(--archive-oled-line-strong);
-  background: rgba(255, 255, 255, .045); color: var(--archive-ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: var(--archive-ink);
   font: 600 12px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   transition: background .16s ease, border-color .16s ease, transform .1s ease, opacity .15s ease, box-shadow .18s ease;
 }
-.archive-dash-form-actions button:hover { background: rgba(127, 227, 212, .1); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
+.archive-dash-form-actions button:hover, .archive-dash-note-add button:hover { background: linear-gradient(180deg, rgba(127, 227, 212, .14), rgba(127, 227, 212, .04)); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
 .archive-dash-form-actions button:active { transform: translateY(1px) scale(.97); }
 .archive-dash-form-actions button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
 .archive-dash-form-actions button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
@@ -913,7 +936,7 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-notes li:hover { border-color: var(--archive-oled-line-strong); background: rgba(255, 255, 255, .04); }
 .archive-dash-notes li[data-done="true"] span { color: var(--archive-faint); text-decoration: line-through; }
 .archive-dash-notes li span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.archive-dash-note-toggle, .archive-dash-note-remove { width: 25px; height: 25px; flex: none; padding: 0; border-radius: 8px; border: 1px solid var(--archive-oled-line-strong); background: rgba(255, 255, 255, .04); color: var(--archive-muted); font-size: 11px; cursor: pointer; transition: color .15s ease, border-color .15s ease, transform .1s ease; }
+.archive-dash-note-toggle, .archive-dash-note-remove { width: 25px; height: 25px; flex: none; padding: 0; border-radius: 8px; border: 1px solid var(--archive-oled-line-strong); background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: var(--archive-muted); font-size: 11px; cursor: pointer; transition: color .15s ease, border-color .15s ease, transform .1s ease; }
 .archive-dash-note-toggle:hover { color: var(--archive-ok); border-color: rgba(127, 227, 192, .45); }
 .archive-dash-note-remove:hover { color: var(--archive-danger); border-color: rgba(255, 143, 143, .45); }
 .archive-dash-note-toggle:active, .archive-dash-note-remove:active { transform: scale(.92); }
@@ -1010,7 +1033,7 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-free-signup { font: 600 11.5px/1.3 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-accent-2); text-decoration: none; border-bottom: 1px dashed rgba(127, 227, 212, .4); transition: color .15s ease, border-color .15s ease; }
 .archive-free-signup:hover { color: var(--archive-accent-2-strong); border-bottom-color: var(--archive-accent-2-strong); }
 
-/* ---------- Hub: provedores personalizados e skills (v2.9.0) ---------- */
+/* ---------- Hub: provedores personalizados, skills, agentes e idioma (v2.10.0) ---------- */
 .archive-dash-providers { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-bottom: 14px; }
 .archive-dash-provider-form { grid-column: 1 / -1; }
 .archive-dash-provider-form label, .archive-dash-card > label, .archive-dash-card > .archive-dash-provider-grid label {
@@ -1067,11 +1090,12 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-free-actions button {
   padding: 7px 11px; border-radius: 10px;
   border: 1px solid var(--archive-oled-line-strong);
-  background: rgba(255, 255, 255, .045); color: var(--archive-ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .02)); color: var(--archive-ink);
   font: 600 11.5px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
   transition: background .16s ease, border-color .16s ease, transform .1s ease, box-shadow .18s ease, opacity .15s ease;
 }
-.archive-free-actions button:hover { background: rgba(127, 227, 212, .1); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
+.archive-free-actions button:hover { background: linear-gradient(180deg, rgba(127, 227, 212, .15), rgba(127, 227, 212, .04)); border-color: var(--archive-accent-2-line); box-shadow: 0 0 18px rgba(127, 227, 212, .08); }
 .archive-free-actions button:active { transform: translateY(1px) scale(.97); }
 .archive-free-actions button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
 .archive-free-actions button:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
@@ -1105,6 +1129,46 @@ html[data-archive-background="custom"] #archive-wallpaper {
 .archive-dash-skill-id { display: block; font: 10.5px/1.4 ui-monospace, Consolas, monospace; color: var(--archive-faint); overflow-wrap: anywhere; }
 .archive-dash-skill p { margin: 0; font: 11.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif; color: var(--archive-muted); }
 .archive-dash-skill .archive-free-actions { margin-top: 6px; }
+.archive-dash-skills-more { display: flex; justify-content: center; margin-top: 14px; }
+.archive-dash-skills-more button {
+  padding: 10px 20px; border-radius: 12px;
+  border: 1px solid var(--archive-accent-2-line);
+  background: linear-gradient(135deg, rgba(127, 227, 212, .16), rgba(56, 132, 255, .08));
+  color: #f4fffd; font: 600 12px/1.2 ui-sans-serif, system-ui, "Segoe UI", sans-serif; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+  transition: background .16s ease, border-color .16s ease, transform .1s ease, box-shadow .18s ease;
+}
+.archive-dash-skills-more button:hover { background: linear-gradient(135deg, rgba(127, 227, 212, .28), rgba(56, 132, 255, .14)); box-shadow: 0 0 22px rgba(127, 227, 212, .12); }
+.archive-dash-skills-more button:active { transform: translateY(1px) scale(.98); }
+.archive-dash-skills-more button:focus-visible { outline: 2px solid rgba(127, 227, 212, .75); outline-offset: 2px; }
+
+/* Agentes no hub: chips de etapa/origem, busca e acoes por card. */
+.archive-dash-agent-chips { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 5px; flex: none; }
+.archive-dash-chip[data-source="config"] { border-color: var(--archive-accent-2-line); color: var(--archive-accent-2); background: rgba(127, 227, 212, .08); }
+.archive-dash-agent .archive-free-actions { margin-top: 8px; padding-top: 0; }
+.archive-dash-skills-head .archive-dash-agent-count { margin-top: 8px; }
+.archive-dash-agent-search::placeholder, .archive-dash-skill-search::placeholder { color: var(--archive-faint); }
+
+/* Seletor de idioma do hub (Aparencia). */
+.archive-dash-language-label { max-width: 280px; }
+select.archive-dash-language {
+  display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 9px 34px 9px 11px;
+  border: 1px solid var(--archive-oled-line-strong); border-radius: 11px;
+  background-color: #030405; color: var(--archive-ink);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--archive-accent-2) 50%),
+    linear-gradient(135deg, var(--archive-accent-2) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  font: 600 12.5px/1.5 ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  cursor: pointer; appearance: none; -webkit-appearance: none;
+  transition: border-color .16s ease, box-shadow .16s ease, opacity .15s ease;
+}
+select.archive-dash-language:hover { border-color: var(--archive-accent-2-line); }
+select.archive-dash-language:focus-visible { outline: none; border-color: var(--archive-accent-2-line); box-shadow: 0 0 0 3px rgba(127, 227, 212, .14); }
+select.archive-dash-language:disabled { opacity: .5; cursor: wait; }
+select.archive-dash-language option { background: #050607; color: var(--archive-ink); }
 
 /* ---------- Responsivo do hub ---------- */
 @media (max-width: 900px) {
@@ -1124,9 +1188,11 @@ html[data-archive-background="custom"] #archive-wallpaper {
   .archive-dash-providers { grid-template-columns: 1fr; }
   .archive-dash-provider-grid { grid-template-columns: 1fr; }
   .archive-dash-skills { grid-template-columns: 1fr; }
+  .archive-dash-language-label { max-width: 100%; }
+  .archive-dash-top-actions { width: 100%; justify-content: flex-end; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .archive-dash, .archive-dash-card, .archive-dash-agent, .archive-dash-skill, .archive-free-item, .archive-dash-avatar, .archive-dash-nav button, .archive-dash-card-progress .archive-dash-bar > span::after, .archive-dash-bar > span, .archive-dash-nav button[data-active="true"]::before { animation: none !important; transition: none !important; }
+  .archive-dash, .archive-dash-card, .archive-dash-agent, .archive-dash-skill, .archive-free-item, .archive-dash-avatar, .archive-dash-nav button, .archive-dash-link, .archive-dash-skills-more button, .archive-dash-back, .archive-dash-top-actions button, .archive-dash-card-progress .archive-dash-bar > span::after, .archive-dash-bar > span, .archive-dash-nav button[data-active="true"]::before { animation: none !important; transition: none !important; }
   #archive-wallpaper { animation: none !important; }
 }

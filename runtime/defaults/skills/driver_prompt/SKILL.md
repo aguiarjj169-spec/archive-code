@@ -1,3 +1,7 @@
+---
+name: driver_prompt
+description: Kernel driver architecture prompt — communication hook, physical memory R/W, return-address spoofing, IOCTL contract and trace cleaning. Trigger on kernel driver, physical memory, PTE hook, kdmapper, EAC.
+---
 # Kernel Driver Architecture — Complete Build Prompt
 
 > **Purpose**: This prompt contains everything needed to recreate the kernel driver from scratch. It covers every subsystem: communication hook, physical memory R/W, return address spoofing, and trace cleaning. All patterns, byte sequences, structures, and design decisions are documented. See the separate usermode client prompt for the ESP overlay.

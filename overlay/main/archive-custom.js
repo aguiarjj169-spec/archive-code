@@ -114,16 +114,36 @@ function readNotesFrom(list) {
 }
 
 // Agentes por etapa declarados em runtime/defaults/agents/*.md (frontmatter description).
+// A pasta do usuario/configuracao (profile/agents) tem precedencia sobre a da instalacao.
 const agentsDir = path.join(root, 'runtime', 'defaults', 'agents');
+function agentsFolders() {
+  return {
+    config: path.join(profile, 'agents'),
+    install: agentsDir
+  };
+}
 function listAgents() {
-  try {
-    return fs.readdirSync(agentsDir).filter(name => name.endsWith('.md')).sort().map(name => {
-      const text = fs.readFileSync(path.join(agentsDir, name), 'utf8');
+  const found = new Map();
+  for (const [source, dir] of [['config', path.join(profile, 'agents')], ['install', agentsDir]]) {
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(name => name.endsWith('.md')).sort(); } catch { continue; }
+    for (const name of names) {
+      const id = name.slice(0, -3);
+      if (found.has(id)) continue;
+      let text = '';
+      try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
       const desc = (text.match(/^description:\s*(.+)$/m) || [])[1] || '';
       const mode = (text.match(/^mode:\s*(.+)$/m) || [])[1] || 'all';
-      return { id: name.slice(0, -3), name: name.slice(0, -3), description: desc.trim(), mode: mode.trim() };
-    });
-  } catch { return []; }
+      found.set(id, { id, name: id, description: desc.trim(), mode: mode.trim(), source, file: path.join(dir, name) });
+    }
+  }
+  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+async function openFolder(folder, create) {
+  if (create) fs.mkdirSync(folder, { recursive: true });
+  if (!fs.existsSync(folder)) throw new Error('A pasta não existe: ' + folder);
+  const error = await shell.openPath(folder);
+  return { folder, opened: !error, error: error || '' };
 }
 
 // O estado real e gravado pelo motor CLI em XDG_STATE_HOME/opencode/<SERVICE_FILE>
@@ -455,7 +475,7 @@ function skillsFolders() {
 
 function skillsPayload() {
   const folders = skillsFolders();
-  const skills = skillsLib.loadSkills(true).map(skill => ({
+  const skills = skillsLib.loadSkills().map(skill => ({
     id: skill.id,
     name: skill.name,
     description: skill.description,
@@ -488,7 +508,6 @@ ipcMain.handle('archive:open-skills-folder', async (event, request) => {
     folder = folders[target];
     if (target === 'config') fs.mkdirSync(folder, { recursive: true });
   } else {
-    skillsLib.loadSkills(true);
     const skill = skillsLib.getSkill(target);
     if (!skill) throw new Error('Skill não encontrada: ' + target);
     folder = skill.dir;
@@ -501,12 +520,36 @@ ipcMain.handle('archive:open-skills-folder', async (event, request) => {
 ipcMain.handle('archive:open-skill', async (event, request) => {
   check(event);
   const id = typeof request?.id === 'string' ? request.id : '';
-  skillsLib.loadSkills(true);
   const skill = skillsLib.getSkill(id);
   if (!skill) throw new Error('Skill não encontrada: ' + id);
   if (!fs.existsSync(skill.file)) throw new Error('SKILL.md ausente em ' + skill.dir);
   const error = await shell.openPath(skill.file);
   return { id: skill.id, file: skill.file, folder: skill.dir, opened: !error, error: error || '' };
+});
+
+// Agentes: abre a pasta de agentes do usuario (a que o OpenCode carrega) ou a da instalacao,
+// abre um agente no editor padrao e abre a pasta de configuracao do perfil.
+ipcMain.handle('archive:open-agents-folder', async (event, request) => {
+  check(event);
+  const folders = agentsFolders();
+  const target = request?.target === 'install' ? 'install' : 'config';
+  return openFolder(folders[target], target === 'config');
+});
+
+ipcMain.handle('archive:open-config-folder', async event => {
+  check(event);
+  return openFolder(profile, true);
+});
+
+ipcMain.handle('archive:open-agent', async (event, request) => {
+  check(event);
+  const id = typeof request?.id === 'string' ? request.id : '';
+  if (!/^[a-z0-9-]{1,64}$/i.test(id)) throw new Error('Agente inválido.');
+  const agent = listAgents().find(item => item.id === id);
+  if (!agent) throw new Error('Agente não encontrado: ' + id);
+  if (!fs.existsSync(agent.file)) throw new Error('Arquivo do agente ausente: ' + agent.file);
+  const error = await shell.openPath(agent.file);
+  return { id: agent.id, file: agent.file, folder: path.dirname(agent.file), opened: !error, error: error || '' };
 });
 
 // Fila de continuacao: prompt que o renderer envia sozinho ao terminar a tarefa atual.
@@ -550,6 +593,16 @@ ipcMain.handle('archive:dashboard', async event => {
     version: paths.VERSION,
     mcp: paths.MCP_NAME,
     agents: listAgents(),
+    agentFolders: agentsFolders(),
+    system: {
+      platform: process.platform,
+      arch: process.arch,
+      electron: process.versions.electron || '',
+      node: process.versions.node || '',
+      chrome: process.versions.chrome || '',
+      profile,
+      install: paths.install
+    },
     notes: readNotes(),
     continuation: readContinue(),
     sessions

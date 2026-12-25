@@ -135,6 +135,7 @@ function removeProvider(config,id){
 // kind: 'free' (camada gratuita recorrente), 'trial' (creditos iniciais) ou 'nokey' (sem chave).
 // Pesquisa de dez/2026; signup aponta para a pagina de criar a chave no provedor.
 const FREE_PROVIDERS=[
+ {id:'opencode',name:'OpenCode Zen (API)',baseURL:'https://opencode.ai/inference/openai/v1',key:'optional',publicKey:'public',kind:'free',note:'API oficial do OpenCode, compatível com OpenAI e sem login: a chave pública "public" já listou 145 modelos em /models; para gerar respostas use sua chave própria do OpenCode Zen ou o OpenCode conectado.',signup:'https://opencode.ai/auth'},
  {id:'gemini',name:'Google AI Studio (Gemini)',baseURL:'https://generativelanguage.googleapis.com/v1beta/openai',key:'required',kind:'free',note:'Camada gratuita do AI Studio com limites por minuto e por dia; modelos Gemini.',signup:'https://aistudio.google.com/apikey'},
  {id:'groq',name:'Groq Cloud',baseURL:'https://api.groq.com/openai/v1',key:'required',kind:'free',note:'Camada grátis com modelos abertos rápidos (Llama, Qwen, GPT-OSS).',signup:'https://console.groq.com/keys'},
  {id:'openrouter',name:'OpenRouter (modelos :free)',baseURL:'https://openrouter.ai/api/v1',key:'required',freeOnly:true,kind:'free',note:'Modelos com sufixo :free custam zero: cerca de 20 req/min e 50 req/dia sem crédito.',signup:'https://openrouter.ai/keys'},

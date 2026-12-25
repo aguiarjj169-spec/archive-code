@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const DEFAULT_OPACITY = 0.72;
 const IP_METHODS = ['warp', 'custom'];
 const BACKGROUNDS = ['tropa', 'aurora', 'nebula', 'grid', 'mono', 'custom'];
+const LANGUAGES = ['pt', 'en', 'es'];
 const MAX_COMMAND = 2000;
 
 module.exports = function createSettings(profile) {
@@ -43,7 +44,9 @@ module.exports = function createSettings(profile) {
       dashboard: saved.dashboard !== false,
       autocorrect: saved.autocorrect !== false,
       background: BACKGROUNDS.includes(saved.background) ? saved.background : 'tropa',
-      backgroundCustom: typeof saved.backgroundCustom === 'string' ? saved.backgroundCustom.slice(0, 500) : ''
+      backgroundCustom: typeof saved.backgroundCustom === 'string' ? saved.backgroundCustom.slice(0, 500) : '',
+      // Idioma do hub de Configuracoes: pt, en ou es.
+      language: LANGUAGES.includes(saved.language) ? saved.language : 'pt'
     };
   }
   function save(value) {
@@ -74,12 +77,14 @@ module.exports = function createSettings(profile) {
       dashboard: value.dashboard === undefined ? current.dashboard : value.dashboard !== false,
       autocorrect: value.autocorrect === undefined ? current.autocorrect : value.autocorrect !== false,
       background: value.background === undefined ? current.background : (BACKGROUNDS.includes(value.background) ? value.background : 'tropa'),
-      backgroundCustom: typeof value.backgroundCustom === 'string' ? value.backgroundCustom.trim().slice(0, 500) : current.backgroundCustom
+      backgroundCustom: typeof value.backgroundCustom === 'string' ? value.backgroundCustom.trim().slice(0, 500) : current.backgroundCustom,
+      language: value.language === undefined ? current.language : (LANGUAGES.includes(value.language) ? value.language : current.language)
     };
     fs.mkdirSync(profile, { recursive: true });
     fs.writeFileSync(preferences + '.tmp', JSON.stringify(next, null, 2));
     fs.renameSync(preferences + '.tmp', preferences);
     return read();
   }
-  return { read, save };
+  return { read, save, LANGUAGES };
 };
+module.exports.LANGUAGES = LANGUAGES;
