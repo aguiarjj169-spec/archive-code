@@ -45,6 +45,8 @@ module.exports = function createSettings(profile) {
       autocorrect: saved.autocorrect !== false,
       background: BACKGROUNDS.includes(saved.background) ? saved.background : 'tropa',
       backgroundCustom: typeof saved.backgroundCustom === 'string' ? saved.backgroundCustom.slice(0, 500) : '',
+      // Imagem de fundo escolhida pelo operador (caminho absoluto no PC); vazio usa a arte padrao.
+      wallpaperImage: typeof saved.wallpaperImage === 'string' ? saved.wallpaperImage.trim().slice(0, 1000) : '',
       // Idioma do hub de Configuracoes: pt, en ou es.
       language: LANGUAGES.includes(saved.language) ? saved.language : 'pt'
     };
@@ -78,6 +80,7 @@ module.exports = function createSettings(profile) {
       autocorrect: value.autocorrect === undefined ? current.autocorrect : value.autocorrect !== false,
       background: value.background === undefined ? current.background : (BACKGROUNDS.includes(value.background) ? value.background : 'tropa'),
       backgroundCustom: typeof value.backgroundCustom === 'string' ? value.backgroundCustom.trim().slice(0, 500) : current.backgroundCustom,
+      wallpaperImage: typeof value.wallpaperImage === 'string' ? value.wallpaperImage.trim().slice(0, 1000) : current.wallpaperImage,
       language: value.language === undefined ? current.language : (LANGUAGES.includes(value.language) ? value.language : current.language)
     };
     fs.mkdirSync(profile, { recursive: true });

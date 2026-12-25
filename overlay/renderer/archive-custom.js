@@ -2,7 +2,7 @@
   const api = window.archive;
   if (!api) { console.error('[Archive] API ausente no preload.'); return; }
 
-  let settings, original, toastTimer, rotating = false;
+  let settings, original, toastTimer, rotating = false, wallpaperFile = null, wallpaperUrl = '';
 
   function toast(message, duration = 7000) {
     document.getElementById('archive-toast')?.remove();
@@ -14,6 +14,56 @@
     document.body.append(el);
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.remove(), duration);
+  }
+
+  function setWallpaperImage(dataUrl) {
+    const root = document.documentElement;
+    if (dataUrl) root.style.setProperty('--archive-wallpaper-image', 'url("' + String(dataUrl).replace(/["\\]/g, '\\$&') + '")');
+    else root.style.removeProperty('--archive-wallpaper-image');
+  }
+
+  function updateWallpaperButton() {
+    const mode = !settings ? 'default' : settings.wallpaper === false ? 'off' : settings.wallpaperImage ? 'custom' : 'default';
+    const name = settings?.wallpaperImage ? String(settings.wallpaperImage).split(/[\\/]/).pop() : '';
+    document.querySelectorAll('.archive-wallpaper').forEach(b => {
+      b.dataset.active = mode;
+      b.title = mode === 'off'
+        ? 'Fundo desligado · escolher uma imagem do PC'
+        : mode === 'custom'
+          ? 'Fundo personalizado: ' + (name || 'imagem') + ' · trocar imagem'
+          : 'Fundo padrão · escolher uma imagem do PC';
+    });
+  }
+
+  // O main devolve a imagem como data URL (file:// e bloqueado no renderer). O token
+  // wallpaperFile descarta respostas de uma troca anterior que cheguem fora de ordem.
+  function applyWallpaper(file) {
+    const target = typeof file === 'string' ? file : '';
+    if (!target) {
+      wallpaperUrl = '';
+      setWallpaperImage('');
+      updateWallpaperButton();
+      return Promise.resolve(null);
+    }
+    return api.wallpaperGet().then(result => {
+      if (wallpaperFile !== target) return result;
+      if (result?.dataUrl) {
+        wallpaperUrl = result.dataUrl;
+        setWallpaperImage(result.dataUrl);
+      } else {
+        wallpaperUrl = '';
+        setWallpaperImage('');
+        if (result?.error) toast('Fundo personalizado indisponível: ' + result.error);
+      }
+      updateWallpaperButton();
+      return result;
+    }).catch(error => {
+      if (wallpaperFile !== target) return null;
+      wallpaperUrl = '';
+      setWallpaperImage('');
+      toast('Não foi possível carregar o fundo: ' + (error?.message || String(error)));
+      return null;
+    });
   }
 
   function apply(value) {
@@ -28,6 +78,13 @@
       b.dataset.active = active ? 'true' : 'false';
       b.title = active ? 'Jailbreak ativo: ' + active + ' · abrir biblioteca' : 'Biblioteca de jailbreaks do projeto e colar texto';
     });
+    const image = typeof value.wallpaperImage === 'string' ? value.wallpaperImage : '';
+    if (image !== wallpaperFile) {
+      wallpaperFile = image;
+      applyWallpaper(image);
+    } else {
+      updateWallpaperButton();
+    }
   }
 
   async function refreshSettings() {
@@ -264,6 +321,268 @@
       statusText.textContent = 'Falha ao ler a biblioteca: ' + (error.message || String(error));
       toast(error.message || String(error));
     });
+  }
+
+  function normalizeText(text) {
+    return String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  // Modal de Skills: lista as skills nativas (instalacao + usuario), filtra em memoria e
+  // abre o SKILL.md ou a pasta no editor/Explorador. Nunca monta mais de 200 itens de DOM.
+  const SKILLS_RENDER_CAP = 200;
+
+  function openSkillsModal() {
+    document.querySelectorAll('.archive-modal').forEach(closeModal);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-skills-modal';
+    dialog.innerHTML = `
+      <h2>Archive Code · Skills</h2>
+      <p>Skills nativas carregadas de <code>runtime/defaults/skills</code> e da pasta do usuário <code>~/.config/archive/skills</code>. Filtre por nome, id ou descrição; abra o <code>SKILL.md</code> no editor padrão ou a pasta no Explorador.</p>
+      <div class="archive-sk-toolbar">
+        <input class="archive-sk-search" type="search" placeholder="Filtrar skills por nome, id ou descrição…" aria-label="Filtrar skills" autocomplete="off">
+        <button type="button" class="archive-sk-open-folder" data-target="install" title="Abrir a pasta de skills da instalação">Pasta da instalação</button>
+        <button type="button" class="archive-sk-open-folder" data-target="config" title="Abrir a pasta de skills do usuário">Pasta do usuário</button>
+        <button type="button" class="archive-sk-refresh" title="Reler as pastas de skills">Atualizar</button>
+      </div>
+      <p class="archive-sk-count" role="status">Carregando skills…</p>
+      <ul class="archive-sk-list" role="list" aria-label="Skills"></ul>
+      <footer class="archive-sk-footer">
+        <button type="button" class="archive-sk-close archive-cancel">Fechar</button>
+      </footer>`;
+
+    const search = dialog.querySelector('.archive-sk-search');
+    const list = dialog.querySelector('.archive-sk-list');
+    const count = dialog.querySelector('.archive-sk-count');
+    const btnRefresh = dialog.querySelector('.archive-sk-refresh');
+    const btnClose = dialog.querySelector('.archive-sk-close');
+    let skills = [];
+    let busy = false;
+
+    function render() {
+      if (!list) return;
+      list.replaceChildren();
+      const terms = normalizeText(search.value.trim()).split(/\s+/).filter(Boolean);
+      const matched = skills.filter(skill => {
+        if (!terms.length) return true;
+        const haystack = normalizeText([skill.name, skill.id, skill.description].join(' '));
+        return terms.every(term => haystack.includes(term));
+      });
+      const shown = matched.slice(0, SKILLS_RENDER_CAP);
+      count.textContent = (terms.length ? matched.length + ' de ' + skills.length : String(skills.length))
+        + (skills.length === 1 ? ' skill' : ' skills')
+        + (terms.length ? ' · filtro: ' + search.value.trim() : '')
+        + (matched.length > shown.length ? ' · mostrando as ' + shown.length + ' primeiras' : '');
+      if (!shown.length) {
+        const empty = document.createElement('li');
+        empty.className = 'archive-sk-empty';
+        empty.textContent = skills.length ? 'Nenhuma skill corresponde ao filtro.' : 'Nenhuma skill encontrada nas pastas de skills.';
+        list.append(empty);
+        return;
+      }
+      for (const skill of shown) {
+        const item = document.createElement('li');
+        item.className = 'archive-sk-item';
+        const main = document.createElement('div');
+        main.className = 'archive-sk-main';
+        const name = document.createElement('span');
+        name.className = 'archive-sk-name';
+        name.textContent = skill.name || skill.id;
+        const id = document.createElement('span');
+        id.className = 'archive-sk-id';
+        id.textContent = skill.id + ' · ' + (skill.source === 'install' ? 'instalação' : 'usuário');
+        main.append(name, id);
+        if (skill.description) {
+          const desc = document.createElement('span');
+          desc.className = 'archive-sk-desc';
+          desc.textContent = skill.description;
+          main.append(desc);
+        }
+        const actions = document.createElement('div');
+        actions.className = 'archive-sk-actions';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'archive-sk-open';
+        open.dataset.id = skill.id;
+        open.textContent = 'Abrir SKILL.md';
+        open.title = skill.file || '';
+        const folder = document.createElement('button');
+        folder.type = 'button';
+        folder.className = 'archive-sk-dir';
+        folder.dataset.id = skill.id;
+        folder.textContent = 'Pasta';
+        folder.title = skill.dir || '';
+        actions.append(open, folder);
+        item.append(main, actions);
+        list.append(item);
+      }
+    }
+
+    async function load() {
+      if (busy) return;
+      busy = true;
+      btnRefresh.disabled = true;
+      count.textContent = 'Lendo skills…';
+      try {
+        const data = await api.skillsList();
+        skills = Array.isArray(data?.skills) ? data.skills : [];
+        render();
+      } catch (error) {
+        skills = [];
+        list.replaceChildren();
+        count.textContent = 'Não foi possível ler as skills: ' + (error?.message || String(error));
+      } finally {
+        busy = false;
+        btnRefresh.disabled = false;
+      }
+    }
+
+    search.oninput = render;
+    btnRefresh.onclick = () => load();
+    btnClose.onclick = () => closeModal(dialog);
+    dialog.querySelectorAll('.archive-sk-open-folder').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          const result = await api.skillsFolder({ target: btn.dataset.target });
+          if (!result?.opened && result?.error) toast('Não foi possível abrir a pasta: ' + result.error);
+        } catch (error) { toast(error.message || String(error)); }
+      };
+    });
+    list.onclick = async event => {
+      const btn = event.target.closest('button');
+      if (!btn || !btn.dataset.id) return;
+      btn.disabled = true;
+      try {
+        const result = btn.classList.contains('archive-sk-open')
+          ? await api.skillsOpen({ id: btn.dataset.id })
+          : await api.skillsFolder({ target: btn.dataset.id });
+        if (!result?.opened && result?.error) count.textContent = 'Não foi possível abrir: ' + result.error;
+      } catch (error) { count.textContent = 'Não foi possível abrir: ' + (error.message || String(error)); }
+      finally { btn.disabled = false; }
+    };
+    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
+    document.body.append(dialog);
+    dialog.showModal();
+    load();
+  }
+
+  // Modal de Fundo: escolhe uma imagem do PC (dialogo nativo no main), volta ao padrao ou
+  // desliga o fundo. O preview usa a mesma data URL ja carregada pelo applyWallpaper.
+  function openWallpaperModal() {
+    document.querySelectorAll('.archive-modal').forEach(closeModal);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'archive-modal archive-wallpaper-modal';
+    dialog.innerHTML = `
+      <h2>Archive Code · Plano de fundo</h2>
+      <p>Escolha uma imagem do seu PC (PNG, JPG, WEBP, GIF, BMP ou AVIF, até 30 MB). O fundo escolhido vale na hora, em toda a interface. “Usar fundo padrão” volta à arte original; “Sem fundo” deixa a tela escura lisa.</p>
+      <div class="archive-wp-preview" aria-hidden="true"></div>
+      <p class="archive-wp-current"></p>
+      <p class="archive-wp-note" role="status"></p>
+      <div class="archive-wp-actions">
+        <button type="button" class="archive-wp-choose archive-primary">Escolher imagem do PC…</button>
+        <button type="button" class="archive-wp-default">Usar fundo padrão</button>
+        <button type="button" class="archive-wp-off">Sem fundo</button>
+        <span class="archive-wp-spacer"></span>
+        <button type="button" class="archive-wp-close archive-cancel">Fechar</button>
+      </div>`;
+
+    const preview = dialog.querySelector('.archive-wp-preview');
+    const current = dialog.querySelector('.archive-wp-current');
+    const note = dialog.querySelector('.archive-wp-note');
+    const btnChoose = dialog.querySelector('.archive-wp-choose');
+    const btnDefault = dialog.querySelector('.archive-wp-default');
+    const btnOff = dialog.querySelector('.archive-wp-off');
+    const btnClose = dialog.querySelector('.archive-wp-close');
+    let busy = false;
+
+    function update() {
+      const off = settings?.wallpaper === false;
+      const file = settings?.wallpaperImage || '';
+      const mode = off ? 'off' : file ? 'custom' : 'default';
+      preview.dataset.mode = mode;
+      preview.style.backgroundImage = mode === 'custom' && wallpaperUrl ? 'url("' + String(wallpaperUrl).replace(/["\\]/g, '\\$&') + '")' : '';
+      if (mode === 'off') current.textContent = 'Sem fundo: a interface usa o fundo escuro liso.';
+      else if (mode === 'custom') current.textContent = 'Fundo personalizado: ' + file;
+      else current.textContent = 'Fundo padrão: arte original do Archive Code (Tropa.jpg).';
+      current.title = mode === 'custom' ? file : '';
+      btnDefault.disabled = busy || mode === 'default';
+      btnOff.disabled = busy || mode === 'off';
+      btnChoose.disabled = busy;
+      btnChoose.textContent = busy ? 'Abrindo…' : 'Escolher imagem do PC…';
+    }
+
+    async function refreshPreview() {
+      if (settings?.wallpaper !== false && settings?.wallpaperImage && !wallpaperUrl) {
+        try {
+          const result = await api.wallpaperGet();
+          if (result?.dataUrl) { wallpaperUrl = result.dataUrl; setWallpaperImage(result.dataUrl); }
+          else if (result?.error) note.textContent = 'Imagem atual indisponível: ' + result.error;
+        } catch (error) { note.textContent = error.message || String(error); }
+      }
+      update();
+    }
+
+    btnChoose.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      note.textContent = '';
+      update();
+      try {
+        const result = await api.wallpaperChoose();
+        if (result?.canceled) return;
+        wallpaperUrl = result?.dataUrl || '';
+        if (result?.settings) {
+          settings = result.settings;
+          wallpaperFile = result.settings.wallpaperImage || '';
+        }
+        setWallpaperImage(wallpaperUrl);
+        updateWallpaperButton();
+        update();
+        note.textContent = 'Fundo aplicado: ' + (result?.name || 'imagem');
+      } catch (error) {
+        note.textContent = 'Não foi possível usar essa imagem: ' + (error?.message || String(error));
+      } finally {
+        busy = false;
+        update();
+      }
+    };
+
+    btnDefault.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      note.textContent = '';
+      update();
+      try {
+        const next = await api.save({ wallpaperImage: '', wallpaper: true });
+        settings = next;
+        wallpaperFile = '';
+        wallpaperUrl = '';
+        setWallpaperImage('');
+        apply(next);
+        note.textContent = 'Fundo padrão restaurado.';
+      } catch (error) { note.textContent = 'Não foi possível restaurar o fundo: ' + (error.message || String(error)); }
+      finally { busy = false; update(); }
+    };
+
+    btnOff.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      note.textContent = '';
+      update();
+      try {
+        const next = await api.save({ wallpaper: false });
+        settings = next;
+        apply(next);
+        note.textContent = 'Fundo desligado.';
+      } catch (error) { note.textContent = 'Não foi possível desligar o fundo: ' + (error.message || String(error)); }
+      finally { busy = false; update(); }
+    };
+
+    btnClose.onclick = () => closeModal(dialog);
+    dialog.addEventListener('cancel', e => { e.preventDefault(); closeModal(dialog); });
+    document.body.append(dialog);
+    dialog.showModal();
+    update();
+    refreshPreview();
   }
 
   function editorFor(anchor) {
@@ -900,14 +1219,13 @@
   // temporario maior, como "Trocando…" e "Criando…"), a densidade compacta
   // padding/fonte/esconde a marca antes de faltar espaco. Medida pela largura real da barra.
   const toolbarObservers = new WeakMap();
-  // Limites calibrados com a fonte real (medidos em archive-tools): minima sem overflow em
-  // repouso = wide 719, medium 628, narrow 554, tight 512; em trabalho (labels temporarios e
-  // chip "WARP · reconectando") = 772/680/602/555. Os cortes deixam ~10px de folga em repouso
-  // e o loop de overflow abaixo cobre o estado de trabalho sem nunca quebrar linha.
+  // Limites da barra 2.11.2 (com os botoes Skills e Fundo): os cortes antigos 564/638/730
+  // foram medidos sem esses dois botoes; o loop de overflow abaixo garante que qualquer
+  // estimativa otimista nunca quebre linha nem esconda botao.
   function updateToolbarDensity(bar) {
     // Largura border-box da barra: estavel mesmo quando a densidade muda o padding.
     const width = bar.clientWidth;
-    let density = width < 564 ? 'tight' : width < 638 ? 'narrow' : width < 730 ? 'medium' : 'wide';
+    let density = width < 660 ? 'tight' : width < 738 ? 'narrow' : width < 832 ? 'medium' : 'wide';
     if (bar.dataset.density !== density) bar.dataset.density = density;
     // Label temporario pode crescer depois do ultimo resize; sobe a compactacao ate caber.
     while (bar.scrollWidth > bar.clientWidth && density !== 'tight') {
@@ -933,6 +1251,8 @@
     bar.querySelectorAll('.archive-jailbreak').forEach(b => { b.onclick = e => createJailbreak(e.currentTarget); });
     bar.querySelectorAll('.archive-improve').forEach(b => { b.onclick = e => improve(bar, e.currentTarget); });
     bar.querySelectorAll('.archive-jailbreak-lib').forEach(b => { b.onclick = () => openJailbreakModal(); });
+    bar.querySelectorAll('.archive-skills').forEach(b => { b.onclick = () => openSkillsModal(); });
+    bar.querySelectorAll('.archive-wallpaper').forEach(b => { b.onclick = () => openWallpaperModal(); });
     bar.querySelectorAll('.archive-undo').forEach(b => {
       b.onclick = () => {
         const editor = editorFor(bar);
@@ -976,7 +1296,9 @@
         <button type="button" class="archive-jailbreak" title="Cria uma conversa nova com a skill jailbreak-creator-v12 e começa pela entrevista">Criar Jailbreak</button>
         <button type="button" class="archive-improve" title="Reescreve o prompt do compositor: usa o modelo conectado e cai para organização local se a IA falhar">✦ Melhorar</button>
         <button type="button" class="archive-undo" hidden title="Restaurar o texto original">Desfazer</button>
-        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>`;
+        <button type="button" class="archive-jailbreak-lib" data-active="false" title="Biblioteca de jailbreaks do projeto e colar texto">Jailbreak</button>
+        <button type="button" class="archive-skills" title="Lista as skills nativas, abre o SKILL.md e a pasta de skills">Skills</button>
+        <button type="button" class="archive-wallpaper" data-active="default" title="Escolher uma imagem do PC como plano de fundo">Fundo</button>`;
       composer.prepend(bar);
       observeToolbar(bar);
       wire(bar);

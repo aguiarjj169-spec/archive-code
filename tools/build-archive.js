@@ -298,7 +298,7 @@ const appPkg = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
 // `name` e identidade interna (userData/atalhos do Electron); o nome visivel e productName.
 appPkg.name = 'archive-desktop';
 appPkg.productName = 'Archive Code';
-appPkg.version = '2.11.1';
+appPkg.version = '2.11.2';
 appPkg.desktopName = 'ai.archive.desktop.desktop';
 appPkg.author = { name: 'Archive' };
 delete appPkg.homepage;
@@ -351,7 +351,7 @@ for (const old of [OLD_LOWER + '-injector', OLD_LEGACY + '-mcp.cjs', OLD_LEGACY 
 }
 fs.writeFileSync(path.join(runtimeDst, 'package.json'), JSON.stringify({
   name: 'archive-runtime',
-  version: '2.11.1',
+  version: '2.11.2',
   private: true,
   type: 'commonjs',
   dependencies: { 'jsonc-parser': '3.3.1' }
@@ -417,8 +417,8 @@ for (const skillName of ['skw-master-orchestrator', 'anti-tamper-patcher', 'auto
 }
 if (!fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8').includes('archive-skills')) fail('archive-skills.cjs sem MCP archive-skills');
 const pathsFinal = fs.readFileSync(path.join(runtimeDst, 'paths.cjs'), 'utf8');
-if (!pathsFinal.includes("const VERSION = '2.11.1'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
-  fail('paths.cjs sem VERSION 2.11.1, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
+if (!pathsFinal.includes("const VERSION = '2.11.2'") || !pathsFinal.includes("ARCHIVE-BOOT:6") || !pathsFinal.includes('normalizeAgentModes') || !pathsFinal.includes("normalizeAgentModes(paths)") || !pathsFinal.includes("mode: subagent") || !pathsFinal.includes("'SKW-CRACKER-V3'") || !pathsFinal.includes("'SKW-CRACKER-V2'") || !pathsFinal.includes("'skw-crack-v3-mcp'") || !pathsFinal.includes('skw-cracker')) {
+  fail('paths.cjs sem VERSION 2.11.2, boot v6, trava de mode subagent ou limpeza dos MCPs SKW legados');
 }
 if (pathsFinal.includes("mcp:{'archive-skills':")) fail('paths.cjs ainda grava bloco mcp duplicado legado');
 const skillsModuleFinal = fs.readFileSync(path.join(runtimeDst, 'archive-skills.cjs'), 'utf8');
@@ -509,7 +509,7 @@ if (!customCssFinal.includes('.archive-mic')) fail('botao de microfone sem estil
 // sem catalogo/signup de APIs, sem aba de MCP e sem auto-update); Auto WARP v2.11.0 portado
 // sobre o renderer 2.5.4. O runtime v2.11.x (MCP archive-skills, poda de skills) permanece.
 if (customMainFinal.includes('dictationModel') || customRendererFinal.includes('dictationModel')) fail('resquicio de modelo multiplo de ditado no overlay');
-for (const marker of ['archive-dash', 'HUB_I18N', 'AUTOCORRECT', 'checkContinuation', 'refreshUpdateState', 'api.freeApis', 'providersList', 'skillsList', 'openSkillsFolder', 'openAgentsFolder', 'archive-free-open', 'archive-free-signup', 'archive:hub-request', 'archive:dictation-start', 'archive-dictation-preview', 'DICTATION_HUB_BLOCK_S']) {
+for (const marker of ['archive-dash', 'HUB_I18N', 'AUTOCORRECT', 'checkContinuation', 'refreshUpdateState', 'api.freeApis', 'providersList', 'openSkillsFolder', 'openAgentsFolder', 'archive-free-open', 'archive-free-signup', 'archive:hub-request', 'archive:dictation-start', 'archive-dictation-preview', 'DICTATION_HUB_BLOCK_S']) {
   if (customRendererFinal.includes(marker)) fail('renderer ainda com recurso OLED/hub/ditado streaming: ' + marker);
 }
 for (const marker of ['archive-dash', 'archive-free-', '--archive-oled', 'archive-dash-card-in', '.archive-provider-hint', '.archive-dash-choices', '.archive-dash-status', '.archive-dash-link']) {
@@ -537,6 +537,22 @@ for (const marker of ['archive:providers-list', 'archive:free-apis', 'archive:hu
 for (const marker of ['[data-component="progress-circle"]', 'div:has(> [data-component="progress-circle"])', 'button:has([data-component="progress-circle"])', 'display: none !important;']) {
   if (!customCssFinal.includes(marker)) fail('CSS sem ocultacao do indicador nativo de tokens: ' + marker);
 }
+// v2.11.2: seletor de agente oculto, blur do chat removido e modais de Skills e Fundo
+// (imagem do PC via dialogo nativo do main, aplicada em #archive-wallpaper por CSS var).
+for (const marker of ['openSkillsModal', 'archive-skills-modal', 'api.skillsList()', 'api.skillsOpen(', 'api.skillsFolder(', 'openWallpaperModal', 'archive-wallpaper-modal', 'api.wallpaperChoose(', 'api.wallpaperGet(', 'applyWallpaper', '--archive-wallpaper-image', 'class="archive-skills"', 'class="archive-wallpaper"']) {
+  if (!customRendererFinal.includes(marker)) fail('renderer 2.11.2 sem recurso esperado: ' + marker);
+}
+for (const marker of ["ipcMain.handle('archive:skills-list'", "ipcMain.handle('archive:skills-open'", "ipcMain.handle('archive:skills-folder'", "ipcMain.handle('archive:wallpaper-choose'", "ipcMain.handle('archive:wallpaper-get'", 'dialog.showOpenDialog', 'WALLPAPER_MIME']) {
+  if (!customMainFinal.includes(marker)) fail('main 2.11.2 sem IPC esperado: ' + marker);
+}
+for (const marker of ['skillsList:', 'skillsOpen:', 'skillsFolder:', 'wallpaperChoose:', 'wallpaperGet:']) {
+  if (!customPreloadFinal.includes(marker)) fail('preload 2.11.2 sem ponte esperada: ' + marker);
+}
+for (const marker of ['[data-slot="composer-controls"]', ':has(> button[aria-haspopup="true"]:not([data-action]))', '--archive-wallpaper-image', ".archive-skills-modal", '.archive-wallpaper-modal', '.archive-wp-preview']) {
+  if (!customCssFinal.includes(marker)) fail('CSS 2.11.2 sem regra esperada: ' + marker);
+}
+if (/backdrop-filter\s*:\s*blur\(/i.test(customCssFinal)) fail('CSS 2.11.2 ainda com blur (backdrop-filter) no overlay');
+if (!customCssFinal.includes("background-image: var(--archive-wallpaper-image, url('./archive-bg.jpg'))")) fail('CSS 2.11.2 sem fallback do fundo padrao');
 const providersRendererFinal = fs.readFileSync(path.join(outDir, 'renderer', 'archive-providers.js'), 'utf8');
 for (const marker of ['Adicionar provedor customizado', 'archive-provider-dialog', 'api.detectModels', 'api.saveProvider']) {
   if (!providersRendererFinal.includes(marker)) fail('archive-providers.js sem o modal 2.5.4 de provedor customizado: ' + marker);
@@ -566,9 +582,9 @@ for (const marker of ['new Set(AUTO_WARP_DISMISS', 'runAutoWarpCycle(key)']) {
   if (!customRendererFinal.includes(marker)) fail('renderer sem ciclo do Auto WARP: ' + marker);
 }
 const finalPkgCheck = JSON.parse(fs.readFileSync(appPkgPath, 'utf8'));
-if (finalPkgCheck.version !== '2.11.1') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.11.1)');
+if (finalPkgCheck.version !== '2.11.2') fail('package.json do app com versao ' + finalPkgCheck.version + ' (esperado 2.11.2)');
 const runtimePkgCheck = JSON.parse(fs.readFileSync(path.join(runtimeDst, 'package.json'), 'utf8'));
-if (runtimePkgCheck.version !== '2.11.1') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.11.1)');
+if (runtimePkgCheck.version !== '2.11.2') fail('runtime/package.json com versao ' + runtimePkgCheck.version + ' (esperado 2.11.2)');
 const rendererFinal = fs.readFileSync(rendererEntry, 'utf8');
 if (!rendererFinal.includes('archiveHomeProject(e)') || !rendererFinal.includes('function archiveHomeProject(')) fail('filtro do projeto home ausente na store project do renderer');
 if (!rendererFinal.includes('I(zK,{children:`Archive Code`})')) fail('titulo da janela (solid-meta) sem Archive Code no renderer');

@@ -1,5 +1,5 @@
 import './archive-env.js';
-import { app, ipcMain, shell } from 'electron';
+import { app, ipcMain, shell, dialog, BrowserWindow } from 'electron';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -267,6 +267,117 @@ ipcMain.handle('archive:auto-warp-get', async event => {
 ipcMain.handle('archive:auto-warp-set', async (event, value) => {
   check(event);
   return writeAutoWarp(value);
+});
+
+// Skills nativas: lista a instalacao + pasta do usuario e abre o SKILL.md ou a pasta no Explorador.
+function skillsFolders() {
+  return {
+    config: path.join(profile, 'skills'),
+    install: path.join(root, 'runtime', 'defaults', 'skills')
+  };
+}
+
+function skillsPayload() {
+  const folders = skillsFolders();
+  const skills = skillsLib.loadSkills().map(skill => ({
+    id: skill.id,
+    name: skill.name,
+    description: String(skill.description || '').replace(/\s+/g, ' ').trim().slice(0, 240),
+    dir: skill.dir,
+    file: skill.file,
+    bytes: skill.bytes,
+    source: skill.dir.startsWith(folders.install) ? 'install' : 'config'
+  }));
+  return {
+    total: skills.length,
+    skills,
+    folders: [
+      { id: 'install', label: 'Pasta da instalação', path: folders.install, exists: fs.existsSync(folders.install) },
+      { id: 'config', label: 'Pasta do usuário', path: folders.config, exists: fs.existsSync(folders.config) }
+    ]
+  };
+}
+
+ipcMain.handle('archive:skills-list', async event => {
+  check(event);
+  try { return skillsPayload(); }
+  catch (error) { throw new Error('Não foi possível ler as skills: ' + (error?.message || String(error))); }
+});
+
+ipcMain.handle('archive:skills-open', async (event, request) => {
+  check(event);
+  const id = typeof request?.id === 'string' ? request.id : '';
+  const skill = skillsLib.getSkill(id);
+  if (!skill) throw new Error('Skill não encontrada: ' + id);
+  if (!fs.existsSync(skill.file)) throw new Error('SKILL.md ausente em ' + skill.dir);
+  const error = await shell.openPath(skill.file);
+  return { id: skill.id, file: skill.file, folder: skill.dir, opened: !error, error: error || '' };
+});
+
+ipcMain.handle('archive:skills-folder', async (event, request) => {
+  check(event);
+  const folders = skillsFolders();
+  const target = typeof request?.target === 'string' && request.target ? request.target : 'install';
+  let folder;
+  if (target === 'install' || target === 'config') {
+    folder = folders[target];
+    if (target === 'config') fs.mkdirSync(folder, { recursive: true });
+  } else {
+    const skill = skillsLib.getSkill(target);
+    if (!skill) throw new Error('Skill não encontrada: ' + target);
+    folder = skill.dir;
+  }
+  if (!folder || !fs.existsSync(folder)) throw new Error('A pasta de skills não existe: ' + (folder || target));
+  const error = await shell.openPath(folder);
+  return { folder, opened: !error, error: error || '' };
+});
+
+// Fundo personalizado: escolhe uma imagem do PC, le como data URL (file:// e bloqueado no
+// renderer) e grava o caminho em archive-ui.json. O renderer reaplica via CSS var.
+const WALLPAPER_MIME = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.gif': 'image/gif', '.bmp': 'image/bmp', '.avif': 'image/avif'
+};
+const WALLPAPER_MAX_BYTES = 30 * 1024 * 1024;
+
+function wallpaperPayload(file) {
+  const ext = path.extname(file).toLowerCase();
+  const mime = WALLPAPER_MIME[ext];
+  if (!mime) throw new Error('Formato de imagem não suportado (use PNG, JPG, WEBP, GIF, BMP ou AVIF).');
+  let stat;
+  try { stat = fs.statSync(file); } catch { throw new Error('Imagem de fundo não encontrada: ' + file); }
+  if (!stat.isFile()) throw new Error('O caminho do fundo não é um arquivo: ' + file);
+  if (stat.size > WALLPAPER_MAX_BYTES) throw new Error('Imagem grande demais (limite de 30 MB): ' + path.basename(file));
+  return {
+    path: file,
+    name: path.basename(file),
+    size: stat.size,
+    dataUrl: 'data:' + mime + ';base64,' + fs.readFileSync(file).toString('base64')
+  };
+}
+
+ipcMain.handle('archive:wallpaper-get', async event => {
+  check(event);
+  const file = read().wallpaperImage || '';
+  if (!file) return { path: '', name: '', size: 0, dataUrl: '' };
+  try { return wallpaperPayload(file); }
+  catch (error) { return { path: file, name: path.basename(file), size: 0, dataUrl: '', error: error?.message || String(error) }; }
+});
+
+ipcMain.handle('archive:wallpaper-choose', async event => {
+  check(event);
+  const options = {
+    title: 'Escolher imagem de fundo',
+    properties: ['openFile'],
+    filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'avif'] }]
+  };
+  const parent = BrowserWindow.fromWebContents(event.sender);
+  const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
+  if (picked.canceled || !picked.filePaths?.length) return { canceled: true };
+  const file = picked.filePaths[0];
+  const payload = wallpaperPayload(file);
+  const settingsNext = settings.save({ wallpaperImage: file, wallpaper: true });
+  return { canceled: false, settings: settingsNext, ...payload };
 });
 
 // Ditado por voz: o renderer captura o microfone (PCM 16-bit mono) e envia aqui;

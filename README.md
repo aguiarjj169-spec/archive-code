@@ -4,7 +4,7 @@ Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e algumas c
 
 ## Instalar no Windows
 
-Baixe o `ArchiveCode-Setup.exe` no [release v2.11.1](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.11.1) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**.
+Baixe o `ArchiveCode-Setup.exe` no [release v2.11.2](https://github.com/aguiarjj169-spec/archive-code/releases/tag/v2.11.2) (uns 900 MB, com o payload embutido) e dê duplo clique. Se o SmartScreen reclamar — o exe não tem assinatura digital — clique em **Mais informações** e depois **Executar assim mesmo**.
 
 O instalador extrai tudo em `%LOCALAPPDATA%\Programs\ArchiveOpencode`, cria os atalhos `Archive Code.lnk` na Área de Trabalho e no Menu Iniciar, registra o app em Aplicativos instalados e confere o Cloudflare WARP: se estiver faltando, baixa o MSI oficial e pede UAC só para instalar em silêncio. Se tiver um Archive Code aberto na pasta de destino, ele fecha as instâncias antes de sobrescrever.
 
