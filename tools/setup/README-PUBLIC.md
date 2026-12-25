@@ -1,6 +1,6 @@
-# Archive Code 2.11.0
+# Archive Code 2.11.1
 
-Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: Auto WARP, ditado por voz offline, computer-use com visão da tela, hub de Configurações OLED no chat, agentes automáticos com skills, catálogo de APIs grátis na nuvem e atualização automática pelo GitHub. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
+Archive Code é o OpenCode 2.5.2 (Electron + CLI) com marca própria e alguns extras: Auto WARP, ditado por voz offline, computer-use com visão da tela, agentes automáticos com skills, jailbreaks e a barra clássica da UI 2.5.4 no compositor. O motor é o OpenCode (MIT, `LICENSE`); o resto é este build. Nada aqui é oficial do OpenCode nem da Cloudflare.
 
 ## Instalar
 
@@ -20,21 +20,22 @@ Precisa de Windows 10/11 x64 e uns 1,2 GB livres.
 | `/wait-pid=<pid>` | espera o processo indicado sair antes de extrair |
 | `/log=<arquivo>` | grava o progresso em texto |
 
-**Atualiza sozinho.** O app confere os releases do GitHub 12 s depois de abrir e a cada 6 h, baixa o `ArchiveCode-Setup.exe` mais novo, valida o SHA-256, instala com `/silent /no-launch /wait-pid=<pid>` e se fecha. Offline não quebra nada. `ARCHIVE_DISABLE_UPDATE=1` desliga; Configurações → Atualizações também tem botão de checar na hora.
+**Atualizações manuais.** Esta build não consulta o GitHub nem baixa instalador — o estado do atualizador responde `disabled: true`. Para atualizar, rode o `ArchiveCode-Setup.exe` do release novo por cima.
 
 **Desinstalar.** Aplicativos instalados → Archive Code (ou `uninstall.exe /silent`, com `/purge` para apagar também os dados do usuário).
 
 ## O que tem aqui dentro
 
-- **Configurações OLED** (wordmark `ARCHIVE CODE` clicável sobre a foto, `Ctrl+Shift+D` ou `Ctrl+,`): preto puro, foto de fundo sem blur nem escurecimento, animações curtas e seções Geral, Provedores, Agentes, Skills, Tarefas, Notas, Atividade, Aparência e Atualizações — sem aba de arquivos e sem a tela nativa de Preferências do OpenCode. Todos os botões do hub têm fundo em gradiente, borda, hover de menta e foco visível. Fundos Tropa, Aurora, Nebulosa, Grade, Monocromático ou imagem própria por URL. Em Aparência também fica o **idioma do hub** (Português, English, Español), trocado ao vivo. Em Tarefas ficam Auto WARP, troca de IP (WARP ou comando próprio) e status do ditado.
-- **20 agentes**: só `master` no seletor; os outros 19 (analisador, treze do fluxo de vídeo, cinco gerais) são subagentes acionados pela própria IA, e todos passam pelo roteador de skills. No hub cada agente mostra a origem (usuário ou instalação), tem busca, abre o `.md` no editor e os botões do card Sistema abrem as pastas dos agentes e do perfil. O `master` orquestra em chats paralelos pela API local e faz revisão cruzada: quando um chat termina, outro agente confere o resultado e devolve `PASSA` ou `FALHA`; se falhar, o produtor refaz.
-- **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). Mais nada de MCP separado. A biblioteca traz **2.406 skills** (11.820 arquivos, 117 MB) com índice em `runtime/defaults/skills-index.json` gerado no build: abertura em ~300 ms e hub paginado em lotes de 120. As skills padrão ficam só na instalação: a inicialização e o sync do projeto removem cópias integrais antigas de `~/.config/archive/skills` e `<projeto>/.opencode/skills`, mantendo skills próprias ou editadas, e o CLI não injeta mais as 2.406 skills no system prompt.
-- **APIs grátis só na nuvem** (18 opções, com link de cadastro): camada grátis de Gemini, Groq, OpenRouter (`:free`), Cloudflare Workers AI, Cohere, SambaNova, NVIDIA NIM, Z.ai, BigModel, ModelScope e AionLabs; Pollinations sem chave; créditos iniciais de Alibaba, Scaleway, Cerebras, Novita e AIHubMix; e **OpenCode Zen (API)** (`https://opencode.ai/inference/openai/v1`) com chave pública `public` para listar os 145 modelos do gateway e campo para a chave própria.
-- **Ditado offline** com um modelo só, `ggml-large-v3-turbo-q5_0.bin`, para parcial e final. O áudio não sai do PC.
-- **Autocorreção** de palavras comuns em pt-BR ao digitar espaço (`nao ` → `não `, `videos ` → `vídeos `) e **continuação automática** com prompt salvo enviado quando a tarefa termina.
+- **Barra única no compositor** (UI 2.5.4): `WarpRotate`, `Internet normal`, `Auto WARP`, `Criar Jailbreak`, `Melhorar`, `Desfazer` e `Jailbreak`; botão de microfone ao lado de Enviar; wordmark `ARCHIVE CODE` na tela inicial; sem hub OLED, sem Configurações nativas do OpenCode e sem indicador de uso de tokens/custo no cabeçalho.
+- **MCP único `archive-skills`** com 51 ferramentas: 33 nativas + 18 do CRACKER SKW v3 com prefixo `skw_` (`skw_crackear` é a porta de entrada). A biblioteca traz **2.406 skills** (11.820 arquivos, 117 MB) com índice em `runtime/defaults/skills-index.json` gerado no build. As skills padrão ficam só na instalação: a inicialização e o sync do projeto removem cópias integrais antigas de `~/.config/archive/skills` e `<projeto>/.opencode/skills`, mantendo skills próprias ou editadas, e o CLI não injeta mais as 2.406 skills no system prompt.
+- **20 agentes** em `runtime/defaults/agents`: `master` no seletor do compositor e mais 19 subagentes acionados pela própria IA (analisador, treze do fluxo de vídeo, cinco gerais), todos passando pelo roteador de skills.
+- **Provedores**: modal "Adicionar provedor customizado" (nome, URL, chave, modelo, detectar modelos e salvar). Sem catálogo de APIs grátis nem cadastro de chaves na nuvem.
+- **Ditado offline** com um modelo só, `ggml-large-v3-turbo-q5_0.bin`; PCM mono 16 kHz, transcrição pelo `whisper.cpp` local e envio no Enviar durante a gravação. O áudio não sai do PC.
 - **Auto WARP** e WarpRotate como sempre, com botão `Internet normal`. Estado em `%USERPROFILE%\.config\archive\archive-auto-warp.json`.
 - **Computer-use** (mouse, teclado, janelas, OCR, UI Automation, stream de tela) e **jailbreaks** em `jailbreaks\` do projeto, com `CARCARA_JB_DeepSeek-V4.1-Flash-1214.txt` e `spiker.txt` nos padrões.
 - Instalação nova começa sem provedor e sem projeto padrão; você conecta o que quiser.
+- **Atualizações manuais**: o app não consulta o GitHub nem baixa instalador (`disabled: true`); instale o `ArchiveCode-Setup.exe` novo por cima.
+
 
 ## Pastas
 

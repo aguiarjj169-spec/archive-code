@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" style="background-color: #000000">
+<html lang="pt-BR" style="background-color: #07090d">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -17,7 +17,7 @@
     <link rel="icon" type="image/svg+xml" href="./favicon-v3.svg" />
     <link rel="shortcut icon" href="./favicon-v3.ico" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon-v3.png" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#07090d" />
     <link rel="stylesheet" href="./archive-custom.css" />
     <script src="./archive-custom.js" defer></script>
     <script id="oc-theme-preload-script">;(function () {
@@ -27,7 +27,7 @@
   var isDark = scheme === "dark" || (scheme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
   var mode = isDark ? "dark" : "light"
   var cachedBg = themeId === "oc-2" ? null : localStorage.getItem("opencode-theme-bg-" + mode)
-  var bg = cachedBg || (isDark ? "#000000" : "#fafafa")
+  var bg = cachedBg || (isDark ? "#07090d" : "#fafafa")
   document.documentElement.dataset.theme = themeId
   document.documentElement.dataset.colorScheme = mode
   document.documentElement.style.backgroundColor = bg

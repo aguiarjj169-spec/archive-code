@@ -1,9 +1,8 @@
 import './archive-env.js';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, ipcMain, shell } from 'electron';
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 const require=createRequire(import.meta.url);
 const root=globalThis.archivePaths.install;
 const network=require(path.join(root,'runtime','network.cjs'));
@@ -26,20 +25,6 @@ const jailbreaks = createLibrary({
 const preferencesFile = path.join(profile, 'archive-ui.json');
 const autoWarpFile = path.join(profile, 'archive-auto-warp.json');
 
-// A janela nativa de Preferencias do OpenCode nao e usada: ao pedir o hub, ela fecha e a
-// janela principal traz o hub OLED para frente.
-ipcMain.on('archive:hub-request', event => {
-  for (const win of BrowserWindow.getAllWindows()) {
-    if (win.isDestroyed() || win.webContents === event.sender) continue;
-    try {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-      win.webContents.send('archive:hub-request');
-    } catch {}
-  }
-});
-
 function readAutoWarp() {
   try {
     const saved = JSON.parse(fs.readFileSync(autoWarpFile, 'utf8'));
@@ -55,95 +40,6 @@ function writeAutoWarp(value) {
   fs.writeFileSync(autoWarpFile + '.tmp', JSON.stringify(next, null, 2));
   fs.renameSync(autoWarpFile + '.tmp', autoWarpFile);
   return next;
-}
-
-// Leitura e gravacao atomicas de um JSON pequeno no perfil do app.
-function readJsonFile(file, fallback) {
-  try {
-    const value = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return value && typeof value === 'object' ? value : fallback;
-  } catch { return fallback; }
-}
-function writeJsonFile(file, value) {
-  fs.mkdirSync(profile, { recursive: true });
-  fs.writeFileSync(file + '.tmp', JSON.stringify(value, null, 2));
-  fs.renameSync(file + '.tmp', file);
-}
-
-// Fila de continuacao: prompt pronto enviado quando a IA termina a tarefa atual.
-const continueFile = path.join(profile, 'archive-continue.json');
-function readContinue() {
-  const saved = readJsonFile(continueFile, {});
-  return {
-    enabled: saved.enabled === true,
-    repeat: saved.repeat === true,
-    prompt: typeof saved.prompt === 'string' ? saved.prompt.slice(0, 8000) : '',
-    delayMs: Math.max(800, Math.min(60000, Number(saved.delayMs) || 1500))
-  };
-}
-function writeContinue(value) {
-  const next = {
-    enabled: value?.enabled === true,
-    repeat: value?.repeat === true,
-    prompt: typeof value?.prompt === 'string' ? value.prompt.slice(0, 8000) : '',
-    delayMs: Math.max(800, Math.min(60000, Number(value?.delayMs) || 1500))
-  };
-  writeJsonFile(continueFile, next);
-  return next;
-}
-
-// Notas rapidas do painel.
-const notesFile = path.join(profile, 'archive-notes.json');
-function readNotes() {
-  const raw = readJsonFile(notesFile, { notes: [] });
-  return readNotesFrom(Array.isArray(raw.notes) ? raw.notes : []);
-}
-function writeNotes(value) {
-  const list = Array.isArray(value?.notes) ? value.notes : [];
-  const notes = readNotesFrom(list);
-  writeJsonFile(notesFile, { notes });
-  return notes;
-}
-function readNotesFrom(list) {
-  return list.filter(n => n && typeof n.text === 'string' && n.text.trim()).slice(0, 200).map(n => ({
-    id: typeof n.id === 'string' && n.id ? n.id.slice(0, 64) : crypto.randomUUID(),
-    text: n.text.slice(0, 2000),
-    done: n.done === true,
-    created: Number(n.created) || Date.now()
-  }));
-}
-
-// Agentes por etapa declarados em runtime/defaults/agents/*.md (frontmatter description).
-// A pasta do usuario/configuracao (profile/agents) tem precedencia sobre a da instalacao.
-const agentsDir = path.join(root, 'runtime', 'defaults', 'agents');
-function agentsFolders() {
-  return {
-    config: path.join(profile, 'agents'),
-    install: agentsDir
-  };
-}
-function listAgents() {
-  const found = new Map();
-  for (const [source, dir] of [['config', path.join(profile, 'agents')], ['install', agentsDir]]) {
-    let names = [];
-    try { names = fs.readdirSync(dir).filter(name => name.endsWith('.md')).sort(); } catch { continue; }
-    for (const name of names) {
-      const id = name.slice(0, -3);
-      if (found.has(id)) continue;
-      let text = '';
-      try { text = fs.readFileSync(path.join(dir, name), 'utf8'); } catch { continue; }
-      const desc = (text.match(/^description:\s*(.+)$/m) || [])[1] || '';
-      const mode = (text.match(/^mode:\s*(.+)$/m) || [])[1] || 'all';
-      found.set(id, { id, name: id, description: desc.trim(), mode: mode.trim(), source, file: path.join(dir, name) });
-    }
-  }
-  return [...found.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-async function openFolder(folder, create) {
-  if (create) fs.mkdirSync(folder, { recursive: true });
-  if (!fs.existsSync(folder)) throw new Error('A pasta não existe: ' + folder);
-  const error = await shell.openPath(folder);
-  return { folder, opened: !error, error: error || '' };
 }
 
 // O estado real e gravado pelo motor CLI em XDG_STATE_HOME/opencode/<SERVICE_FILE>
@@ -199,14 +95,13 @@ async function api(route, method='GET', body, timeout=12000) {
 }
 
 let syncedProject = '';
-// Mantem .opencode (MCP nativo e poda de copias default de skills) do projeto ativo
-// atualizado, uma vez por projeto e processo.
+// Mantem .opencode (skills + MCP nativo) do projeto ativo atualizado, uma vez por projeto e processo.
 function ensureProjectSync(dir) {
   if (!dir || dir === paths.home || syncedProject === dir) return;
   try {
-    const result = skillsLib.syncProject(dir);
+    const result = skillsLib.syncProject(dir, paths);
     syncedProject = dir;
-    if (result.removed) console.log('[Archive] .opencode sincronizado em', result.root, '(' + result.removed + ' cópias default de skills removidas, ' + result.skills + ' skills próprias)');
+    if (result.copied || result.updated) console.log('[Archive] .opencode sincronizado em', result.root, '(' + result.skills + ' skills)');
   } catch (error) {
     console.error('[Archive] Falha ao sincronizar .opencode:', error.message);
   }
@@ -350,6 +245,7 @@ ipcMain.handle('archive:save', async (event, value) => {
 
 ipcMain.handle('archive:warp', async event => {
   check(event);
+  sweepLegacyService();
   return network.status();
 });
 
@@ -373,12 +269,8 @@ ipcMain.handle('archive:auto-warp-set', async (event, value) => {
   return writeAutoWarp(value);
 });
 
-// Ditado por voz: o renderer captura o microfone (PCM 16-bit mono) e envia aqui.
-// - archive:speech-transcribe: transcricao final de um PCM completo (modelo escolhido nas configuracoes).
-// - archive:dictation-*: parciais em streaming enquanto a fala acontece; o parcial sai por
-//   archive:dictation-partial no mesmo webContents.
-const dictationHub = speech.createDictationHub({ paths });
-
+// Ditado por voz: o renderer captura o microfone (PCM 16-bit mono) e envia aqui;
+// o main grava um WAV temporario e transcreve localmente com whisper.cpp.
 ipcMain.handle('archive:speech-status', async event => {
   check(event);
   return speech.status({ paths });
@@ -395,33 +287,6 @@ ipcMain.handle('archive:speech-transcribe', async (event, request) => {
   }, { paths });
 });
 
-ipcMain.handle('archive:dictation-start', async (event, request) => {
-  check(event);
-  const req = request && typeof request === 'object' ? request : {};
-  const sender = event.sender;
-  return dictationHub.start({
-    language: typeof req.language === 'string' && req.language ? req.language : 'pt'
-  }, payload => {
-    if (!sender.isDestroyed()) sender.send('archive:dictation-partial', payload);
-  });
-});
-
-ipcMain.handle('archive:dictation-push', async (event, request) => {
-  check(event);
-  const req = request && typeof request === 'object' ? request : {};
-  return dictationHub.push(typeof req.id === 'string' ? req.id : '', {
-    pcm16Base64: typeof req.pcm16Base64 === 'string' ? req.pcm16Base64 : '',
-    sampleRate: Number(req.sampleRate) || 16000
-  });
-});
-
-ipcMain.handle('archive:dictation-cancel', async (event, request) => {
-  check(event);
-  return dictationHub.cancel(typeof request?.id === 'string' ? request.id : '');
-});
-
-app.on('before-quit', () => { try { dictationHub.shutdown(); } catch {} });
-
 ipcMain.handle('archive:detect-models', async (event, value) => {
   check(event);
   return providers.detectModels(value);
@@ -432,182 +297,6 @@ ipcMain.handle('archive:save-provider', async (event, value) => {
   const saved = providers.saveProvider(paths.config, value);
   try { await api('/api/location/reload','POST'); return {...saved, reloadPending:false}; }
   catch { return {...saved, reloadPending:true}; }
-});
-
-// Catalogo de APIs gratuitas na nuvem (camada gratis, creditos iniciais e endpoint sem chave).
-ipcMain.handle('archive:free-apis', async event => {
-  check(event);
-  return providers.freeProviders();
-});
-
-// Provedores personalizados salvos na configuracao (sem chave) e os que o servico local
-// ja carregou, para o hub mostrar o estado real depois do reload.
-ipcMain.handle('archive:providers-list', async event => {
-  check(event);
-  const custom = providers.listConfiguredProviders(paths.config);
-  let connected = [];
-  try {
-    const result = await api('/api/provider');
-    const list = Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [];
-    connected = list.map(item => ({
-      id: String(item?.id || ''),
-      name: String(item?.name || item?.id || ''),
-      package: String(item?.package || ''),
-      activation: String(item?.activation || '')
-    })).filter(item => item.id);
-  } catch {}
-  return { custom, connected };
-});
-
-ipcMain.handle('archive:remove-provider', async (event, request) => {
-  check(event);
-  const removed = providers.removeProvider(paths.config, request?.id);
-  try { await api('/api/location/reload','POST'); return {...removed, reloadPending:false}; }
-  catch { return {...removed, reloadPending:true}; }
-});
-
-// Skills nativas: lista instalacao + pasta do usuario, abre a pasta e o SKILL.md no editor padrao.
-function skillsFolders() {
-  return {
-    config: path.join(profile, 'skills'),
-    install: path.join(root, 'runtime', 'defaults', 'skills')
-  };
-}
-
-function skillsPayload() {
-  const folders = skillsFolders();
-  const skills = skillsLib.loadSkills().map(skill => ({
-    id: skill.id,
-    name: skill.name,
-    description: skill.description,
-    dir: skill.dir,
-    file: skill.file,
-    bytes: skill.bytes,
-    source: skill.dir.startsWith(folders.install) ? 'install' : 'config'
-  }));
-  return {
-    skills,
-    folders: [
-      { id: 'config', label: 'Pasta de skills do usuário', path: folders.config, exists: fs.existsSync(folders.config) },
-      { id: 'install', label: 'Pasta de skills da instalação', path: folders.install, exists: fs.existsSync(folders.install) }
-    ]
-  };
-}
-
-ipcMain.handle('archive:skills-list', async event => {
-  check(event);
-  try { return skillsPayload(); }
-  catch (error) { throw new Error('Não foi possível ler as skills: ' + (error?.message || String(error))); }
-});
-
-ipcMain.handle('archive:open-skills-folder', async (event, request) => {
-  check(event);
-  const folders = skillsFolders();
-  const target = typeof request?.target === 'string' && request.target ? request.target : 'config';
-  let folder;
-  if (target === 'config' || target === 'install') {
-    folder = folders[target];
-    if (target === 'config') fs.mkdirSync(folder, { recursive: true });
-  } else {
-    const skill = skillsLib.getSkill(target);
-    if (!skill) throw new Error('Skill não encontrada: ' + target);
-    folder = skill.dir;
-  }
-  if (!folder || !fs.existsSync(folder)) throw new Error('A pasta de skills não existe: ' + (folder || target));
-  const error = await shell.openPath(folder);
-  return { folder, opened: !error, error: error || '' };
-});
-
-ipcMain.handle('archive:open-skill', async (event, request) => {
-  check(event);
-  const id = typeof request?.id === 'string' ? request.id : '';
-  const skill = skillsLib.getSkill(id);
-  if (!skill) throw new Error('Skill não encontrada: ' + id);
-  if (!fs.existsSync(skill.file)) throw new Error('SKILL.md ausente em ' + skill.dir);
-  const error = await shell.openPath(skill.file);
-  return { id: skill.id, file: skill.file, folder: skill.dir, opened: !error, error: error || '' };
-});
-
-// Agentes: abre a pasta de agentes do usuario (a que o OpenCode carrega) ou a da instalacao,
-// abre um agente no editor padrao e abre a pasta de configuracao do perfil.
-ipcMain.handle('archive:open-agents-folder', async (event, request) => {
-  check(event);
-  const folders = agentsFolders();
-  const target = request?.target === 'install' ? 'install' : 'config';
-  return openFolder(folders[target], target === 'config');
-});
-
-ipcMain.handle('archive:open-config-folder', async event => {
-  check(event);
-  return openFolder(profile, true);
-});
-
-ipcMain.handle('archive:open-agent', async (event, request) => {
-  check(event);
-  const id = typeof request?.id === 'string' ? request.id : '';
-  if (!/^[a-z0-9-]{1,64}$/i.test(id)) throw new Error('Agente inválido.');
-  const agent = listAgents().find(item => item.id === id);
-  if (!agent) throw new Error('Agente não encontrado: ' + id);
-  if (!fs.existsSync(agent.file)) throw new Error('Arquivo do agente ausente: ' + agent.file);
-  const error = await shell.openPath(agent.file);
-  return { id: agent.id, file: agent.file, folder: path.dirname(agent.file), opened: !error, error: error || '' };
-});
-
-// Fila de continuacao: prompt que o renderer envia sozinho ao terminar a tarefa atual.
-ipcMain.handle('archive:continue-get', async event => {
-  check(event);
-  return readContinue();
-});
-
-ipcMain.handle('archive:continue-set', async (event, value) => {
-  check(event);
-  return writeContinue(value);
-});
-
-// Notas do painel.
-ipcMain.handle('archive:notes-get', async event => {
-  check(event);
-  return readNotes();
-});
-
-ipcMain.handle('archive:notes-set', async (event, value) => {
-  check(event);
-  return writeNotes(value);
-});
-
-// Dados do painel de Configuracoes: projeto, agentes, notas, fila e sessoes.
-ipcMain.handle('archive:dashboard', async event => {
-  check(event);
-  const dir = currentProject();
-  let sessions = [];
-  try {
-    const result = await api('/api/session');
-    const list = Array.isArray(result?.data) ? result.data : Array.isArray(result) ? result : [];
-    sessions = list.slice(0, 12).map(item => ({
-      id: String(item?.id || ''),
-      title: String(item?.title || 'Sem título').slice(0, 120),
-      updated: Number(item?.time?.updated || item?.time?.created || 0)
-    })).filter(item => item.id);
-  } catch {}
-  return {
-    projectDir: dir,
-    version: paths.VERSION,
-    mcp: paths.MCP_NAME,
-    agents: listAgents(),
-    agentFolders: agentsFolders(),
-    system: {
-      platform: process.platform,
-      arch: process.arch,
-      electron: process.versions.electron || '',
-      node: process.versions.node || '',
-      chrome: process.versions.chrome || '',
-      profile,
-      install: paths.install
-    },
-    notes: readNotes(),
-    continuation: readContinue(),
-    sessions
-  };
 });
 
 ipcMain.handle('archive:improve', async (event, text) => {
