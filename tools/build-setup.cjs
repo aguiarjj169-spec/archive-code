@@ -288,6 +288,21 @@ async function main() {
     if (rc.status >= 8) fail('robocopy falhou (codigo ' + rc.status + '): ' + (rc.stderr || rc.stdout || '').slice(0, 400));
     log('copia concluida em', ((Date.now() - started) / 1000).toFixed(1) + 's');
 
+    // O antivirus do host pode bloquear a leitura de referencias de skills de pentest
+    // (arquivos de payload); elas saem do payload em vez de quebrar o zip. Fora de
+    // runtime/defaults/skills, arquivo ilegivel falha o build.
+    const blocked = [];
+    for (const file of walk(stage)) {
+      let fh;
+      try { fh = fs.openSync(file, 'r'); } catch (error) {
+        const rel = path.relative(stage, file);
+        if (!/^runtime[\\/]defaults[\\/]skills[\\/]/i.test(rel)) fail('arquivo ilegivel no payload (' + (error.code || error.message) + '): ' + rel);
+        blocked.push(rel);
+      } finally { if (fh !== undefined) fs.closeSync(fh); }
+    }
+    for (const rel of blocked) fs.rmSync(path.join(stage, rel), { force: true });
+    if (blocked.length) log('removido do payload (bloqueado pelo antivirus):', blocked.length, 'arquivo(s) em runtime/defaults/skills:', blocked.join(', '));
+
     // ---------- 3. Higiene do payload ----------
     const removeList = [
       path.join(stage, 'electron', 'debug.log'),
